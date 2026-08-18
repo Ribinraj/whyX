@@ -11,7 +11,7 @@
 
 ### Verified
 
-- Frozen install, Prisma generation, disposable MySQL migration/seed/status, root `pnpm verify`, API e2e, Flutter analyze/tests, and `pnpm audit --prod` passed on 18 August 2026 without exposing local secret values.
+- Frozen install, Prisma generation, disposable MySQL migration/seed/status, root `pnpm verify`, API e2e, Flutter analyze/tests, the 15-checkpoint live smoke, and `pnpm audit --prod` passed on 18 August 2026 without exposing local secret values.
 
 ## 2026-08-14 — Mobile redesign and workflow completion
 
