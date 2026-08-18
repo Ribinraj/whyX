@@ -1,0 +1,17 @@
+import { Controller, Get } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Public } from '../common/decorators/public.decorator';
+
+@ApiTags('Health')
+@Controller('health')
+export class HealthController {
+  @Public()
+  @Get()
+  health() {
+    return {
+      status: 'ok',
+      service: 'whyx-api',
+      timestamp: new Date().toISOString(),
+    };
+  }
+}

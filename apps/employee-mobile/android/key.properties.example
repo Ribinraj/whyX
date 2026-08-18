@@ -1,0 +1,5 @@
+# Copy to key.properties and keep the real file and keystore outside version control.
+storeFile=/absolute/path/to/whyx-employee-release.jks
+storePassword=replace-me
+keyAlias=whyx-employee
+keyPassword=replace-me

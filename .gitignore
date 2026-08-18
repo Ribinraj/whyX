@@ -1,0 +1,46 @@
+# Dependencies and build output
+node_modules/
+.pnpm-store/
+.next/
+.next-build/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!**/.env.example
+.secrets/
+*.pem
+*.key
+
+# Flutter and native output
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+android/.gradle/
+**/android/local.properties
+**/android/maps.properties
+ios/Pods/
+ios/Flutter/ephemeral/
+**/ios/Pods/
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/MapsSecrets.xcconfig
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Runtime data
+uploads/
+logs/
+*.log
+
+# Local verification scratch
+.tmp/

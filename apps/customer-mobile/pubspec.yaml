@@ -1,0 +1,30 @@
+name: whyx_customer
+description: WhyX customer home-services application.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_secure_storage: 10.3.1
+  geolocator: ^14.0.3
+  google_maps_flutter: ^2.13.1
+  http: ^1.5.0
+  http_parser: ^4.1.2
+  image_picker: ^1.2.1
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
+    - assets/services/

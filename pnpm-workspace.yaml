@@ -1,0 +1,29 @@
+packages:
+  - apps/api
+  - apps/customer-web
+  - apps/admin-web
+  - packages/*
+
+overrides:
+  js-yaml: 5.2.3
+  postcss: 8.5.26
+  sharp: 0.35.3
+
+onlyBuiltDependencies:
+  - '@prisma/client'
+  - '@prisma/engines'
+  - esbuild
+  - prisma
+  - sharp
+  - unrs-resolver
+
+ignoredBuiltDependencies:
+  - '@scarf/scarf'
+
+allowBuilds:
+  '@prisma/client': true
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+  sharp: true
+  unrs-resolver: true

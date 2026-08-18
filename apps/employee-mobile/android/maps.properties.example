@@ -1,0 +1,2 @@
+# Copy to maps.properties (ignored) or run `pnpm maps:configure` from the repository root.
+MAPS_API_KEY=

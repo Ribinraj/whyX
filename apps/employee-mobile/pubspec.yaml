@@ -1,0 +1,30 @@
+name: whyx_employee
+description: WhyX employee and service-professional field application.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_secure_storage: ^10.0.0
+  geolocator: ^14.0.2
+  google_maps_flutter: ^2.13.1
+  http: ^1.5.0
+  http_parser: ^4.1.2
+  image_picker: ^1.2.0
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
