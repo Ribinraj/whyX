@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-08-18 — Bootstrap verification and audit remediation
+
+### Corrected
+
+- Added root Prisma CLI/client declarations so root-level schema generation works with the schema stored under `database/`.
+- Added an explicit `deepmerge-ts@8.0.1` pnpm override to remediate GHSA-ggr8-5vv4-36mx in Prisma's transitive configuration dependency.
+- Prevented the saved-address dialog's deferred autofocus from stealing focus after a user has already moved into another field.
+- Normalized Flutter-generated iOS support files and the employee mobile lockfile with the current stable Flutter toolchain.
+
+### Verified
+
+- Frozen install, Prisma generation, disposable MySQL migration/seed/status, root `pnpm verify`, API e2e, Flutter analyze/tests, and `pnpm audit --prod` passed on 18 August 2026 without exposing local secret values.
+
 ## 2026-08-14 — Mobile redesign and workflow completion
 
 ### Added

@@ -252,7 +252,13 @@ function useDialogLifecycle(dialogRef: RefObject<HTMLElement | null>, onClose: (
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", onKey); document.body.style.overflow = "hidden";
-    const frame = window.requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>(initialSelector)?.focus());
+    const frame = window.requestAnimationFrame(() => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && dialog.contains(active)) return;
+      dialog.querySelector<HTMLElement>(initialSelector)?.focus();
+    });
     return () => { window.cancelAnimationFrame(frame); document.removeEventListener("keydown", onKey); document.body.style.overflow = previousOverflow; previousFocus?.focus(); };
   }, [dialogRef, initialSelector]);
 }

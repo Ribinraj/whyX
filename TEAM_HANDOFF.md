@@ -120,7 +120,7 @@ pnpm mobile:test
 pnpm audit --prod
 ```
 
-As of this handoff, every command above except the audit passes. The audit reports one high-severity advisory, GHSA-ggr8-5vv4-36mx, in transitive `deepmerge-ts@7.1.5` through `@prisma/config@6.19.3`. The patched dependency line is 8.x. Treat a Prisma upgrade or package override as a compatibility change: test it through the complete gate and database workflows before production, rather than forcing an unverified major version solely to make the audit quiet.
+As of the 18 August 2026 Codex bootstrap, every command above passes, including the production dependency audit. GHSA-ggr8-5vv4-36mx in transitive `deepmerge-ts@7.1.5` through `@prisma/config@6.19.3` is remediated with a tested `deepmerge-ts@8.0.1` override. Keep that override compatibility-tested through the complete gate and database workflows when changing Prisma or pnpm dependency policy.
 
 Start the three server/web processes in separate terminals:
 
@@ -166,7 +166,7 @@ Deploy in this order:
 
 Production blockers already documented in `docs/IMPLEMENTATION_STATUS.md` remain real: payment gateway/webhooks/refunds, external messaging and retry workers, object storage, hardened browser refresh sessions, production Maps restrictions, signing, monitoring, Highcharts licensing, and several explicitly listed workflow gaps. Codex must not hide, bypass, or describe these as complete.
 
-The transitive `deepmerge-ts` security advisory documented above is also a release blocker until remediated and the production audit is clean or an owner-approved risk record documents a justified exception.
+The previously documented transitive `deepmerge-ts` advisory is no longer an active release blocker while the tested override remains in place and `pnpm audit --prod` stays clean.
 
 ## Team operating rules
 

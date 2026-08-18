@@ -20,7 +20,7 @@ Then bootstrap and prove the local system:
 5. Exercise at least one complete customer booking and one quotation-created booking, including serviceability, authoritative paise pricing, OTP, payment state, assignment, employee evidence, customer completion, invoice, notifications, and review. Also prove denial/error cases for ownership, role/permission, unserviceable pincode, invalid status transitions, and media reuse.
 6. Report exact pass/fail evidence and distinguish repository defects from missing external infrastructure.
 
-The 18 August 2026 handoff audit found GHSA-ggr8-5vv4-36mx in transitive `deepmerge-ts@7.1.5` through `@prisma/config@6.19.3`. Remediate it as a focused, compatibility-tested dependency change before production. Do not force an untested 8.x override merely to suppress the report.
+The 18 August 2026 bootstrap remediated GHSA-ggr8-5vv4-36mx in transitive `deepmerge-ts@7.1.5` through `@prisma/config@6.19.3` with a tested `deepmerge-ts@8.0.1` override. Keep the override covered by frozen install, Prisma generation, the full workspace gate, API e2e, Flutter analyze/tests, and production audit whenever Prisma or pnpm dependency policy changes.
 
 For production, prepare an explicit change plan before mutating external infrastructure. Preserve the safe release order in `TEAM_HANDOFF.md` and `docs/DEPLOYMENT.md`. Do not weaken production gates: development OTP disclosure and development payments must be off; browser sessions must be hardened; uploads require private durable object storage for multi-instance deployment; payments require signed webhooks and audited reconciliation/refunds; notification providers require retry/alerting; CORS/TLS/Maps restrictions and mobile signing must be production-specific.
 

@@ -24,5 +24,9 @@
     "maps:configure": "bash scripts/configure-local-maps.sh",
     "mobile:test": "for app in apps/customer-mobile apps/employee-mobile; do (cd \"$app\" && flutter test) || exit 1; done",
     "mobile:analyze": "for app in apps/customer-mobile apps/employee-mobile; do (cd \"$app\" && flutter analyze) || exit 1; done"
+  },
+  "devDependencies": {
+    "@prisma/client": "6.19.3",
+    "prisma": "6.19.3"
   }
 }

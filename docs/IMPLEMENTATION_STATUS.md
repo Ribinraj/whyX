@@ -5,7 +5,7 @@ Status is evidence-based. **Tested** means the implementation and the relevant a
 | Module | Status | Evidence |
 | --- | --- | --- |
 | Requirements, architecture, workflows, and design system | Tested | Master brief and supplied logo analysed; living decisions, tokens, brand assets, and UI/UX guidance added |
-| Monorepo and dependency controls | Attention required | Frozen install and the full lint/typecheck/test/build workspace gate passed on 18 August 2026. The current production audit reports GHSA-ggr8-5vv4-36mx in transitive `deepmerge-ts@7.1.5` through `@prisma/config@6.19.3`; the published patched line is 8.x, so the Prisma/override upgrade must be compatibility-tested before production release |
+| Monorepo and dependency controls | Tested | Frozen install, the full lint/typecheck/test/build workspace gate, API e2e, Flutter analyze/tests, and production audit passed on 18 August 2026. GHSA-ggr8-5vv4-36mx is remediated with a tested `deepmerge-ts@8.0.1` override for Prisma's transitive `@prisma/config` dependency |
 | Google Maps GCP foundation | Tested | Dedicated billed project is active; Maps JavaScript, Places, Geocoding, Android, iOS, and API Keys services enabled; six separated development keys; live autocomplete and reverse-geocode verified without exposing values |
 | Prisma/MySQL data platform | Tested | 54 Prisma models and four committed migrations (initial, reviews, media assets, notification attempts); Prisma validation passed and the expanded catalogue/operations seed ran twice idempotently |
 | Auth, RBAC, catalogue, and serviceability API | Tested | Generated OTP, rotating access/refresh sessions, live role/permission rehydration, 25 canonical seeded permissions, five requested categories, and 14 seeded Mysuru pincodes covered by unit/e2e/live checks |
@@ -31,6 +31,5 @@ Status is evidence-based. **Tested** means the implementation and the relevant a
 - Add authoritative employee earnings/payout and field-note write APIs before enabling those currently unavailable mobile actions.
 - Add public slot inventory and a production quotation-payment handoff; current mobile slot choices remain server-validated and accepted quotes truthfully remain payment-pending without an advertised development capture.
 - Enforce all non-media dynamic quotation field types and option membership server-side; required fields, ownership, and media constraints are already authoritative.
-- Resolve GHSA-ggr8-5vv4-36mx in the transitive Prisma configuration dependency and rerun the full verification and production audit before release; do not apply an untested major-version override only to silence the audit.
 
 No production provider credentials or signing secrets are embedded in the repository.
