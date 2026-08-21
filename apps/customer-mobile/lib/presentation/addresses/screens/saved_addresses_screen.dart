@@ -1,116 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/services.dart';
 
-import 'whyx_api.dart';
-import 'whyx_tokens.dart';
-
-/// The customer-address representation returned by
-/// `GET /customers/me/addresses`.
-@immutable
-class SavedAddress {
-  const SavedAddress({
-    required this.id,
-    required this.label,
-    required this.recipientName,
-    required this.mobile,
-    required this.houseBuilding,
-    required this.locality,
-    required this.city,
-    required this.state,
-    required this.pincode,
-    required this.isDefault,
-    this.customerId,
-    this.street,
-    this.landmark,
-    this.latitude,
-    this.longitude,
-    this.createdAt,
-    this.updatedAt,
-  });
-
-  factory SavedAddress.fromJson(Object? value) {
-    if (value is! Map<String, dynamic>) {
-      throw const ApiFailure(
-        code: 'INVALID_ADDRESS_RESPONSE',
-        message: 'WhyX returned an unexpected saved address.',
-      );
-    }
-
-    String requiredString(String key) {
-      final result = value[key]?.toString().trim() ?? '';
-      if (result.isEmpty) {
-        throw const ApiFailure(
-          code: 'INVALID_ADDRESS_RESPONSE',
-          message: 'WhyX returned an incomplete saved address.',
-        );
-      }
-      return result;
-    }
-
-    String? optionalString(String key) {
-      final result = value[key]?.toString().trim();
-      return result == null || result.isEmpty ? null : result;
-    }
-
-    double? optionalDouble(String key) {
-      final raw = value[key];
-      return raw is num
-          ? raw.toDouble()
-          : double.tryParse(raw?.toString() ?? '');
-    }
-
-    return SavedAddress(
-      id: requiredString('id'),
-      customerId: optionalString('customerId'),
-      label: requiredString('label'),
-      recipientName: requiredString('recipientName'),
-      mobile: requiredString('mobile'),
-      houseBuilding: requiredString('houseBuilding'),
-      street: optionalString('street'),
-      landmark: optionalString('landmark'),
-      locality: requiredString('locality'),
-      city: requiredString('city'),
-      state: requiredString('state'),
-      pincode: requiredString('pincode'),
-      latitude: optionalDouble('latitude'),
-      longitude: optionalDouble('longitude'),
-      isDefault: value['isDefault'] == true,
-      createdAt: DateTime.tryParse(
-        value['createdAt']?.toString() ?? '',
-      )?.toUtc(),
-      updatedAt: DateTime.tryParse(
-        value['updatedAt']?.toString() ?? '',
-      )?.toUtc(),
-    );
-  }
-
-  final String id;
-  final String? customerId;
-  final String label;
-  final String recipientName;
-  final String mobile;
-  final String houseBuilding;
-  final String? street;
-  final String? landmark;
-  final String locality;
-  final String city;
-  final String state;
-  final String pincode;
-  final double? latitude;
-  final double? longitude;
-  final bool isDefault;
-  final DateTime? createdAt;
-  final DateTime? updatedAt;
-
-  String get addressLine {
-    final parts = <String>[houseBuilding, ?street, locality];
-    return parts.join(', ');
-  }
-
-  String get cityLine => '$city, $state · $pincode';
-}
+import '../../../core/theme/whyx_tokens.dart';
+import '../../../data/addresses/api_saved_addresses_repository.dart';
+import '../../../data/auth/customer_session.dart';
+import '../../../data/network/whyx_api.dart';
+import '../../../domain/entities/saved_address.dart';
+import '../../../domain/usecases/saved_addresses_usecases.dart';
+import '../bloc/saved_addresses_bloc.dart';
 
 /// A complete saved-address management surface.
 ///
@@ -136,19 +36,15 @@ class SavedAddressesScreen extends StatefulWidget {
 }
 
 class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
-  late _SavedAddressesClient _client;
-  List<SavedAddress> _addresses = const [];
-  bool _loading = false;
+  late SavedAddressesBloc _bloc;
   bool _wasAuthenticated = false;
-  String? _error;
-  String? _busyAddressId;
   bool _openingForm = false;
   int _loadGeneration = 0;
 
   @override
   void initState() {
     super.initState();
-    _client = _createClient();
+    _bloc = _createBloc();
     _wasAuthenticated = widget.session.isAuthenticated;
     widget.session.addListener(_onSessionChanged);
     if (_wasAuthenticated) {
@@ -165,7 +61,8 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
       _wasAuthenticated = widget.session.isAuthenticated;
     }
     if (oldWidget.session != widget.session || oldWidget.api != widget.api) {
-      _client = _createClient();
+      _bloc.close();
+      _bloc = _createBloc();
       if (_wasAuthenticated) scheduleMicrotask(_load);
     }
   }
@@ -174,12 +71,21 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
   void dispose() {
     _loadGeneration++;
     widget.session.removeListener(_onSessionChanged);
+    _bloc.close();
     super.dispose();
   }
 
-  _SavedAddressesClient _createClient() => _SavedAddressesClient(
-    api: widget.api ?? WhyxApi(session: widget.session),
-  );
+  SavedAddressesBloc _createBloc() {
+    final repository = ApiSavedAddressesRepository(
+      widget.api ?? WhyxApi(session: widget.session),
+    );
+    return SavedAddressesBloc(
+      listSavedAddresses: ListSavedAddresses(repository),
+      createSavedAddress: CreateSavedAddress(repository),
+      updateSavedAddress: UpdateSavedAddress(repository),
+      deleteSavedAddress: DeleteSavedAddress(repository),
+    );
+  }
 
   void _onSessionChanged() {
     final authenticated = widget.session.isAuthenticated;
@@ -188,12 +94,9 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
     _loadGeneration++;
     if (!mounted) return;
     if (!authenticated) {
-      setState(() {
-        _addresses = const [];
-        _loading = false;
-        _error = null;
-        _busyAddressId = null;
-      });
+      _bloc.close();
+      _bloc = _createBloc();
+      setState(() {});
     } else {
       _load();
     }
@@ -202,31 +105,16 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
   Future<void> _load({bool showSpinner = true}) async {
     if (!widget.session.isAuthenticated) return;
     final generation = ++_loadGeneration;
-    if (mounted) {
-      setState(() {
-        if (showSpinner) _loading = true;
-        _error = null;
-      });
-    }
-    try {
-      final addresses = await _client.list();
-      if (!mounted || generation != _loadGeneration) return;
-      setState(() {
-        _addresses = addresses;
-        _loading = false;
-        _error = null;
-      });
-    } on Object catch (error) {
-      if (!mounted || generation != _loadGeneration) return;
-      setState(() {
-        _loading = false;
-        _error = _messageFor(error);
-      });
-    }
+    if (!mounted || generation != _loadGeneration) return;
+    _bloc.add(SavedAddressesLoadRequested(showSpinner: showSpinner));
   }
 
   Future<void> _openCreate() async {
-    if (_openingForm || !widget.session.isAuthenticated) return;
+    if (_openingForm ||
+        !widget.session.isAuthenticated ||
+        _bloc.state.busyAddressId != null) {
+      return;
+    }
     setState(() => _openingForm = true);
     final draft = await showModalBottomSheet<_AddressDraft>(
       context: context,
@@ -246,25 +134,11 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
   }
 
   Future<void> _create(_AddressDraft draft) async {
-    setState(() => _busyAddressId = 'new');
-    try {
-      final created = await _client.create(draft.toJson());
-      if (!mounted) return;
-      setState(() {
-        _addresses = _withSavedAddress(_addresses, created);
-        _busyAddressId = null;
-        _error = null;
-      });
-      _showMessage('Address saved.');
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() => _busyAddressId = null);
-      _showMessage(_messageFor(error), error: true);
-    }
+    _bloc.add(SavedAddressCreateRequested(draft.toJson()));
   }
 
   Future<void> _openEdit(SavedAddress address) async {
-    if (_busyAddressId != null) return;
+    if (_bloc.state.busyAddressId != null) return;
     final draft = await showModalBottomSheet<_AddressDraft>(
       context: context,
       isScrollControlled: true,
@@ -277,44 +151,18 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
       ),
     );
     if (draft == null || !mounted) return;
-    setState(() => _busyAddressId = address.id);
-    try {
-      final updated = await _client.update(address.id, draft.toJson());
-      if (!mounted) return;
-      setState(() {
-        _addresses = _withSavedAddress(_addresses, updated);
-        _busyAddressId = null;
-      });
-      _showMessage('Address updated.');
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() => _busyAddressId = null);
-      _showMessage(_messageFor(error), error: true);
-    }
+    _bloc.add(SavedAddressUpdateRequested(address.id, draft.toJson()));
   }
 
   Future<void> _setDefault(SavedAddress address) async {
-    if (_busyAddressId != null || address.isDefault) return;
-    setState(() => _busyAddressId = address.id);
-    try {
-      final updated = await _client.update(address.id, const {
-        'isDefault': true,
-      });
-      if (!mounted) return;
-      setState(() {
-        _addresses = _withSavedAddress(_addresses, updated);
-        _busyAddressId = null;
-      });
-      _showMessage('${updated.label} is now your default address.');
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() => _busyAddressId = null);
-      _showMessage(_messageFor(error), error: true);
-    }
+    if (_bloc.state.busyAddressId != null || address.isDefault) return;
+    _bloc.add(
+      SavedAddressUpdateRequested(address.id, const {'isDefault': true}),
+    );
   }
 
   Future<void> _confirmDelete(SavedAddress address) async {
-    if (_busyAddressId != null) return;
+    if (_bloc.state.busyAddressId != null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -337,60 +185,7 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    setState(() => _busyAddressId = address.id);
-    try {
-      await _client.remove(address.id);
-      if (!mounted) return;
-      setState(() {
-        _addresses = _addresses.where((item) => item.id != address.id).toList();
-        _busyAddressId = null;
-      });
-      _showMessage('${address.label} deleted.');
-      await _load(showSpinner: false);
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() => _busyAddressId = null);
-      _showMessage(_messageFor(error), error: true);
-    }
-  }
-
-  List<SavedAddress> _withSavedAddress(
-    List<SavedAddress> current,
-    SavedAddress saved,
-  ) {
-    final next = <SavedAddress>[
-      saved,
-      for (final address in current)
-        if (address.id != saved.id)
-          saved.isDefault && address.isDefault
-              ? SavedAddress(
-                  id: address.id,
-                  customerId: address.customerId,
-                  label: address.label,
-                  recipientName: address.recipientName,
-                  mobile: address.mobile,
-                  houseBuilding: address.houseBuilding,
-                  street: address.street,
-                  landmark: address.landmark,
-                  locality: address.locality,
-                  city: address.city,
-                  state: address.state,
-                  pincode: address.pincode,
-                  latitude: address.latitude,
-                  longitude: address.longitude,
-                  isDefault: false,
-                  createdAt: address.createdAt,
-                  updatedAt: address.updatedAt,
-                )
-              : address,
-    ];
-    next.sort((a, b) {
-      if (a.isDefault != b.isDefault) return a.isDefault ? -1 : 1;
-      final aDate = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-      final bDate = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-      return bDate.compareTo(aDate);
-    });
-    return next;
+    _bloc.add(SavedAddressDeleteRequested(address.id));
   }
 
   void _showMessage(String message, {bool error = false}) {
@@ -404,65 +199,70 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
       );
   }
 
-  String _messageFor(Object error) => switch (error) {
-    ApiFailure failure => failure.message,
-    _ => 'WhyX could not update your addresses. Please try again.',
-  };
-
   @override
   Widget build(BuildContext context) {
     final authenticated = widget.session.isAuthenticated;
-    return Scaffold(
-      backgroundColor: WhyxColors.canvas,
-      appBar: AppBar(
-        title: const Text('Saved addresses'),
-        actions: [
-          if (authenticated && _addresses.isNotEmpty)
-            IconButton(
-              key: const Key('add-address-action'),
-              tooltip: 'Add address',
-              onPressed: _busyAddressId == null ? _openCreate : null,
-              icon: const Icon(Icons.add_location_alt_outlined),
+    return BlocProvider.value(
+      value: _bloc,
+      child: BlocConsumer<SavedAddressesBloc, SavedAddressesState>(
+        listenWhen: (previous, current) =>
+            previous.feedbackSerial != current.feedbackSerial &&
+            current.feedback != null,
+        listener: (context, state) =>
+            _showMessage(state.feedback!, error: state.feedbackIsError),
+        builder: (context, state) => Scaffold(
+          backgroundColor: WhyxColors.canvas,
+          appBar: AppBar(
+            title: const Text('Saved addresses'),
+            actions: [
+              if (authenticated && state.addresses.isNotEmpty)
+                IconButton(
+                  key: const Key('add-address-action'),
+                  tooltip: 'Add address',
+                  onPressed: state.busyAddressId == null ? _openCreate : null,
+                  icon: const Icon(Icons.add_location_alt_outlined),
+                ),
+            ],
+          ),
+          body: SafeArea(
+            top: false,
+            child: AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              child: !authenticated
+                  ? _SignedOutState(onSignIn: widget.onSignIn)
+                  : state.loading && state.addresses.isEmpty
+                  ? const _LoadingState()
+                  : state.error != null && state.addresses.isEmpty
+                  ? _ErrorState(message: state.error!, onRetry: _load)
+                  : state.addresses.isEmpty
+                  ? _EmptyState(onAdd: _openCreate)
+                  : _buildList(state),
             ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          child: !authenticated
-              ? _SignedOutState(onSignIn: widget.onSignIn)
-              : _loading && _addresses.isEmpty
-              ? const _LoadingState()
-              : _error != null && _addresses.isEmpty
-              ? _ErrorState(message: _error!, onRetry: _load)
-              : _addresses.isEmpty
-              ? _EmptyState(onAdd: _openCreate)
-              : _buildList(),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildList() => RefreshIndicator(
+  Widget _buildList(SavedAddressesState state) => RefreshIndicator(
     onRefresh: () => _load(showSpinner: false),
     child: ListView.separated(
       key: const PageStorageKey('saved-address-list'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-      itemCount: _addresses.length + (_error == null ? 0 : 1),
+      itemCount: state.addresses.length + (state.error == null ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
-        if (_error != null && index == 0) {
-          return _InlineError(message: _error!, onRetry: _load);
+        if (state.error != null && index == 0) {
+          return _InlineError(message: state.error!, onRetry: _load);
         }
-        final addressIndex = index - (_error == null ? 0 : 1);
-        final address = _addresses[addressIndex];
+        final addressIndex = index - (state.error == null ? 0 : 1);
+        final address = state.addresses[addressIndex];
         return _AddressCard(
           key: Key('address-card-${address.id}'),
           address: address,
-          busy: _busyAddressId == address.id,
+          busy: state.busyAddressId == address.id,
           onEdit: () => _openEdit(address),
           onSetDefault: () => _setDefault(address),
           onDelete: () => _confirmDelete(address),
@@ -964,50 +764,6 @@ class _AddressDraft {
     'pincode': pincode,
     'isDefault': isDefault,
   };
-}
-
-class _SavedAddressesClient {
-  _SavedAddressesClient({required this.api});
-
-  final WhyxApi api;
-
-  Future<List<SavedAddress>> list() async {
-    final raw = await api.get('/customers/me/addresses', authenticated: true);
-    if (raw is! List) {
-      throw const ApiFailure(
-        code: 'INVALID_ADDRESS_RESPONSE',
-        message: 'WhyX returned an unexpected saved-address list.',
-      );
-    }
-    return raw.map(SavedAddress.fromJson).toList(growable: false);
-  }
-
-  Future<SavedAddress> create(Map<String, Object?> body) async =>
-      SavedAddress.fromJson(
-        await api.post(
-          '/customers/me/addresses',
-          authenticated: true,
-          body: body,
-        ),
-      );
-
-  Future<SavedAddress> update(String id, Map<String, Object?> body) async {
-    final path = '/customers/me/addresses/${Uri.encodeComponent(id)}';
-    return SavedAddress.fromJson(
-      await api.patch(path, authenticated: true, body: body),
-    );
-  }
-
-  Future<void> remove(String id) async {
-    final path = '/customers/me/addresses/${Uri.encodeComponent(id)}';
-    final raw = await api.delete(path, authenticated: true);
-    if (raw is! Map<String, dynamic> || raw['deleted'] != true) {
-      throw const ApiFailure(
-        code: 'INVALID_ADDRESS_RESPONSE',
-        message: 'WhyX did not confirm that the address was deleted.',
-      );
-    }
-  }
 }
 
 class _LoadingState extends StatelessWidget {

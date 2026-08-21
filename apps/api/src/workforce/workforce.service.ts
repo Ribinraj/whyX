@@ -10,8 +10,11 @@ import {
   ActorType,
   AdditionalWorkStatus,
   AssignmentStatus,
+  EmployeeApprovalStatus,
   EmploymentType,
   MediaClaimType,
+  NotificationChannel,
+  NotificationStatus,
   Prisma,
   ServiceRequestStatus,
   SystemRole,
@@ -30,7 +33,11 @@ import {
   AssignEmployeeDto,
   CreateAdditionalWorkDto,
   CreateEmployeeDto,
+  EmployeeRegistrationApprovalDto,
+  EmployeeRegistrationDecisionDto,
+  EmployeeRegistrationSearchDto,
   EmployeeSearchDto,
+  RegisterEmployeeDto,
   UpdateEmployeeDto,
 } from './workforce.dto';
 
@@ -130,6 +137,8 @@ export class WorkforceService {
           pincodeId: dto.pincodeId,
           available: dto.available ?? true,
           active: dto.active ?? true,
+          approvalStatus: EmployeeApprovalStatus.APPROVED,
+          approvedAt: new Date(),
           payoutRule: dto.payoutRule === undefined ? undefined : this.json(dto.payoutRule),
           services: dto.serviceIds?.length
             ? { create: [...new Set(dto.serviceIds)].map((serviceId) => ({ serviceId })) }
@@ -138,6 +147,221 @@ export class WorkforceService {
         include: { systemUser: true, services: { include: { service: true } } },
       });
     });
+  }
+
+  async registerEmployee(dto: RegisterEmployeeDto) {
+    const existingUser = await this.prisma.systemUser.findUnique({
+      where: { mobile: dto.mobile },
+      include: { employee: true },
+    });
+    if (existingUser?.employee?.approvalStatus === EmployeeApprovalStatus.PENDING) {
+      throw new ConflictException({
+        code: 'EMPLOYEE_REGISTRATION_PENDING',
+        message: 'Your registration is already waiting for WhyX approval.',
+      });
+    }
+    if (existingUser?.employee?.approvalStatus === EmployeeApprovalStatus.APPROVED) {
+      throw new ConflictException({
+        code: 'EMPLOYEE_ALREADY_EXISTS',
+        message: 'An approved employee account already exists for this mobile number. Sign in instead.',
+      });
+    }
+    if (existingUser) {
+      throw new ConflictException({
+        code: 'SYSTEM_USER_MOBILE_EXISTS',
+        message: 'This mobile number is already linked to a WhyX system account.',
+      });
+    }
+
+    const employeeCode = await this.employeeCodeForRegistration();
+    const roleName = SystemRole.EMPLOYEE;
+    const role = await this.prisma.role.findUniqueOrThrow({ where: { name: roleName } });
+    const now = new Date();
+    const registration = await this.prisma.$transaction(async (tx) => {
+      const user = await tx.systemUser.create({
+        data: {
+          name: dto.name.trim(),
+          mobile: dto.mobile,
+          email: dto.email,
+          status: AccountStatus.INACTIVE,
+          roles: { create: { roleId: role.id } },
+        },
+      });
+      const employee = await tx.employee.create({
+        data: {
+          systemUserId: user.id,
+          employeeCode,
+          employmentType: EmploymentType.IN_HOUSE,
+          cityId: dto.cityId,
+          pincodeId: dto.pincodeId,
+          available: false,
+          active: false,
+          approvalStatus: EmployeeApprovalStatus.PENDING,
+          approvalRequestedAt: now,
+          services: dto.serviceIds?.length
+            ? { create: [...new Set(dto.serviceIds)].map((serviceId) => ({ serviceId })) }
+            : undefined,
+        },
+        include: {
+          systemUser: { select: { id: true, name: true, mobile: true, email: true, status: true } },
+          pincode: { select: { code: true, locality: true } },
+          city: { select: { name: true } },
+          services: { include: { service: { select: { id: true, name: true, code: true } } } },
+        },
+      });
+      await this.notifyRegistrationAdmins(tx, employee.id, user.name, user.mobile);
+      return employee;
+    });
+
+    return {
+      id: registration.id,
+      employeeCode: registration.employeeCode,
+      approvalStatus: registration.approvalStatus,
+      submittedAt: registration.approvalRequestedAt,
+    };
+  }
+
+  async listRegistrations(query: EmployeeRegistrationSearchDto) {
+    const where: Prisma.EmployeeWhereInput = {
+      approvalStatus: EmployeeApprovalStatus.PENDING,
+      deletedAt: null,
+      ...(query.employmentType ? { employmentType: query.employmentType } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { employeeCode: { contains: query.search } },
+              { systemUser: { name: { contains: query.search } } },
+              { systemUser: { mobile: { contains: query.search } } },
+            ],
+          }
+        : {}),
+    };
+    const [total, data] = await this.prisma.$transaction([
+      this.prisma.employee.count({ where }),
+      this.prisma.employee.findMany({
+        where,
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        orderBy: { approvalRequestedAt: 'desc' },
+        include: {
+          systemUser: { select: { id: true, name: true, mobile: true, email: true, status: true } },
+          pincode: { select: { code: true, locality: true } },
+          city: { select: { name: true } },
+          services: { include: { service: { select: { id: true, name: true, code: true } } } },
+          skills: { include: { skill: true } },
+        },
+      }),
+    ]);
+    return {
+      data,
+      meta: { page: query.page, pageSize: query.pageSize, total, pageCount: Math.ceil(total / query.pageSize) },
+    };
+  }
+
+  async approveRegistration(principal: AuthPrincipal, id: string, dto: EmployeeRegistrationApprovalDto) {
+    const employee = await this.prisma.employee.findFirst({
+      where: { id, deletedAt: null },
+      include: { systemUser: true },
+    });
+    if (!employee) throw new NotFoundException({ code: 'EMPLOYEE_NOT_FOUND', message: 'Employee not found.' });
+    if (employee.approvalStatus !== EmployeeApprovalStatus.PENDING) {
+      throw new ConflictException({
+        code: 'EMPLOYEE_REGISTRATION_ALREADY_DECIDED',
+        message: 'This registration has already been decided.',
+      });
+    }
+    const employeeCode = dto.employeeCode.trim().toUpperCase();
+    if (!employeeCode) {
+      throw new BadRequestException({
+        code: 'EMPLOYEE_CODE_REQUIRED',
+        message: 'Employee code is required before approval.',
+      });
+    }
+    const existingCode = await this.prisma.employee.findFirst({
+      where: { employeeCode, id: { not: id }, deletedAt: null },
+      select: { id: true },
+    });
+    if (existingCode) {
+      throw new ConflictException({
+        code: 'EMPLOYEE_CODE_EXISTS',
+        message: 'Another employee already uses this employee code.',
+      });
+    }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.systemUser.update({
+        where: { id: employee.systemUserId },
+        data: { status: AccountStatus.ACTIVE },
+      }),
+      this.prisma.employee.update({
+        where: { id },
+        data: {
+          employeeCode,
+          active: true,
+          available: true,
+          approvalStatus: EmployeeApprovalStatus.APPROVED,
+          approvedAt: now,
+          approvedByUserId: principal.subject,
+          rejectedAt: null,
+          rejectedByUserId: null,
+          approvalNote: dto.note,
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          userId: principal.subject,
+          action: 'EMPLOYEE_REGISTRATION_APPROVED',
+          entityType: 'Employee',
+          entityId: id,
+          newValue: { approved: true, employeeCode, note: dto.note ?? null },
+        },
+      }),
+    ]);
+    return this.listRegistrations({ page: 1, pageSize: 20, sortDirection: 'asc' });
+  }
+
+  async rejectRegistration(principal: AuthPrincipal, id: string, dto: EmployeeRegistrationDecisionDto) {
+    const employee = await this.prisma.employee.findFirst({
+      where: { id, deletedAt: null },
+      include: { systemUser: true },
+    });
+    if (!employee) throw new NotFoundException({ code: 'EMPLOYEE_NOT_FOUND', message: 'Employee not found.' });
+    if (employee.approvalStatus !== EmployeeApprovalStatus.PENDING) {
+      throw new ConflictException({
+        code: 'EMPLOYEE_REGISTRATION_ALREADY_DECIDED',
+        message: 'This registration has already been decided.',
+      });
+    }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.systemUser.update({
+        where: { id: employee.systemUserId },
+        data: { status: AccountStatus.INACTIVE },
+      }),
+      this.prisma.employee.update({
+        where: { id },
+        data: {
+          active: false,
+          available: false,
+          approvalStatus: EmployeeApprovalStatus.REJECTED,
+          rejectedAt: now,
+          rejectedByUserId: principal.subject,
+          approvedAt: null,
+          approvedByUserId: null,
+          approvalNote: dto.note,
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          userId: principal.subject,
+          action: 'EMPLOYEE_REGISTRATION_REJECTED',
+          entityType: 'Employee',
+          entityId: id,
+          newValue: { approved: false, rejected: true, note: dto.note ?? null },
+        },
+      }),
+    ]);
+    return this.listRegistrations({ page: 1, pageSize: 20, sortDirection: 'asc' });
   }
 
   async employee(id: string) {
@@ -534,5 +758,52 @@ export class WorkforceService {
 
   private json(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+  }
+
+  private async employeeCodeForRegistration(): Promise<string> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const code = `WHYX-P-${Date.now().toString(36).toUpperCase()}${attempt || ''}`;
+      const exists = await this.prisma.employee.findUnique({ where: { employeeCode: code }, select: { id: true } });
+      if (!exists) return code;
+    }
+    throw new ConflictException({
+      code: 'EMPLOYEE_CODE_UNAVAILABLE',
+      message: 'A unique employee code could not be generated. Try again.',
+    });
+  }
+
+  private async notifyRegistrationAdmins(
+    tx: Prisma.TransactionClient,
+    employeeId: string,
+    name: string,
+    mobile: string,
+  ): Promise<void> {
+    const recipients = await tx.systemUser.findMany({
+      where: {
+        status: AccountStatus.ACTIVE,
+        roles: {
+          some: {
+            role: {
+              active: true,
+              name: { in: [SystemRole.SUPER_ADMIN, SystemRole.ADMIN, SystemRole.MANAGER] },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!recipients.length) return;
+    await tx.notification.createMany({
+      data: recipients.map((recipient) => ({
+        recipientId: recipient.id,
+        actorType: ActorType.SYSTEM_USER,
+        event: 'EMPLOYEE_REGISTRATION_SUBMITTED',
+        channel: NotificationChannel.IN_APP,
+        title: 'New employee registration',
+        body: `${name} (${mobile}) is waiting for workforce approval.`,
+        payload: this.json({ employeeId, mobile }),
+        status: NotificationStatus.QUEUED,
+      })),
+    });
   }
 }

@@ -84,4 +84,27 @@ describe("ServiceDetail pricing options", () => {
       unitPricePaise: 39900,
     }));
   });
+
+  it("shows live rating comments from the API", () => {
+    const { seed, live } = applianceFixtures();
+    mocks.services = [{
+      ...live,
+      rating: 4.8,
+      reviewCount: 24,
+      reviews: [{
+        id: "review-1",
+        rating: 5,
+        comment: "Technician explained the issue clearly and finished on time.",
+        customerName: "Asha M.",
+        createdAt: "2026-08-14T10:00:00.000Z",
+      }],
+    }];
+
+    render(<ServiceDetail service={seed} />);
+
+    expect(screen.getByRole("heading", { name: "Reviews for Appliance Diagnosis Visit" })).toBeVisible();
+    expect(screen.getAllByText("4.8").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("24 reviews")).toBeVisible();
+    expect(screen.getByText("Technician explained the issue clearly and finished on time.")).toBeVisible();
+  });
 });

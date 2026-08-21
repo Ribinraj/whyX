@@ -10,6 +10,8 @@ import {
   MapPin,
   MessageSquareText,
   Phone,
+  ShieldCheck,
+  Star,
   UserRound,
   UserRoundCheck,
 } from "lucide-react";
@@ -31,6 +33,7 @@ import { Button, Panel, SelectField, StatusBadge, TextareaField } from "@/compon
 import { ApiError } from "@/lib/api";
 import {
   addBookingInternalNote,
+  approveBookingReview,
   assignBookingEmployee,
   cancelAdminBooking,
   getAssignableEmployees,
@@ -71,6 +74,20 @@ function FinancialRow({ label, value, strong = false }: { label: string; value: 
   );
 }
 
+function ReviewStars({ value }: { value: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5" aria-label={`${value} out of 5 stars`}>
+      {Array.from({ length: 5 }, (_, index) => (
+        <Star
+          key={index}
+          className={`h-4 w-4 ${index < value ? "fill-amber-400 text-amber-400" : "text-slate-300"}`}
+          aria-hidden="true"
+        />
+      ))}
+    </span>
+  );
+}
+
 export function BookingDetailPage({ bookingId }: { bookingId: string }) {
   const { can, session } = useAuth();
   const token = session?.accessToken ?? "";
@@ -82,7 +99,7 @@ export function BookingDetailPage({ bookingId }: { bookingId: string }) {
   const [cancelReason, setCancelReason] = useState("");
   const [cancelConfirmed, setCancelConfirmed] = useState(false);
   const [cancelError, setCancelError] = useState("");
-  const [action, setAction] = useState<"note" | "cancel" | "assignment" | "">("");
+  const [action, setAction] = useState<"note" | "cancel" | "assignment" | "review" | "">("");
   const [actionError, setActionError] = useState("");
   const [success, setSuccess] = useState("");
   const [employees, setEmployees] = useState<AssignableEmployee[]>([]);
@@ -213,6 +230,20 @@ export function BookingDetailPage({ bookingId }: { bookingId: string }) {
     }
   }
 
+  async function approveReview() {
+    setAction("review");
+    setActionError("");
+    setSuccess("");
+    try {
+      setBooking(await approveBookingReview(bookingId, token));
+      setSuccess("Customer review approved for public service rating.");
+    } catch (caught) {
+      setActionError(caught instanceof ApiError ? caught.message : "The review could not be approved.");
+    } finally {
+      setAction("");
+    }
+  }
+
   if (!can("bookings.read")) return <PermissionFailure resource="booking record" />;
   if (loading && !booking) return <DetailLoading label="Loading booking operations record" />;
   if (error && !booking) {
@@ -316,7 +347,39 @@ export function BookingDetailPage({ bookingId }: { bookingId: string }) {
 
           {booking.capabilities.canCancel && canManage ? <Panel className="border-red-200 p-5"><h2 className="text-base font-extrabold text-red-900">Cancel booking</h2><p className="mt-2 text-xs leading-5 text-red-700">This uses the legal state transition, preserves the booking, and records the administrator and reason.</p><form className="mt-4" onSubmit={submitCancellation} noValidate><TextareaField id="booking-cancellation-reason" label="Cancellation reason" value={cancelReason} onChange={(event) => { setCancelReason(event.target.value); setCancelError(""); }} maxLength={2000} error={cancelError} required /><label className="mt-3 flex cursor-pointer items-start gap-2 text-xs leading-5 text-slate-700"><input type="checkbox" className="mt-1 h-4 w-4 rounded border-slate-300 accent-red-600" checked={cancelConfirmed} onChange={(event) => { setCancelConfirmed(event.target.checked); setCancelError(""); }} />I reviewed assignment, service progress, and payment/refund impact.</label><Button className="mt-4" type="submit" variant="danger" loading={action === "cancel"}>Cancel booking</Button></form></Panel> : null}
 
-          {booking.review ? <Section title="Customer review"><p className="text-2xl font-extrabold text-ink">{booking.review.overallRating}/5</p><p className="mt-2 text-xs text-slate-500">Professionalism {displayValue(booking.review.professionalismRating)} · Quality {displayValue(booking.review.qualityRating)} · Punctuality {displayValue(booking.review.punctualityRating)}</p>{booking.review.reviewText ? <p className="mt-3 whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">{booking.review.reviewText}</p> : null}</Section> : null}
+          {booking.review ? (
+            <Section
+              title="Review moderation"
+              action={
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${booking.review.approved ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {booking.review.approved ? "Approved" : "Pending"}
+                </span>
+              }
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-2xl font-extrabold text-ink">{booking.review.overallRating}/5</p>
+                    <ReviewStars value={booking.review.overallRating} />
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Professionalism {displayValue(booking.review.professionalismRating)} · Quality {displayValue(booking.review.qualityRating)} · Punctuality {displayValue(booking.review.punctualityRating)}
+                  </p>
+                </div>
+              </div>
+              {booking.review.reviewText ? <p className="mt-4 whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">{booking.review.reviewText}</p> : <p className="mt-4 text-sm text-slate-500">No written comment was submitted.</p>}
+              <p className="mt-3 text-[11px] font-medium text-slate-500">
+                Submitted {formatDate(booking.review.createdAt)}
+                {booking.review.approvedAt ? ` · Approved ${formatDate(booking.review.approvedAt)}` : ""}
+              </p>
+              {!booking.review.approved && canManage ? (
+                <Button className="mt-4" type="button" loading={action === "review"} onClick={approveReview}>
+                  Approve public review
+                </Button>
+              ) : null}
+            </Section>
+          ) : null}
         </aside>
       </div>
     </div>

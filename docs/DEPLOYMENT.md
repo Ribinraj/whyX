@@ -9,7 +9,7 @@ Local, staging, and production use separate databases, provider credentials, sto
 1. Install root dependencies with `pnpm install`.
 2. Copy each `.env.example` to its ignored local counterpart.
 3. Create MySQL database/user and set `DATABASE_URL` in `apps/api/.env`.
-4. Run `pnpm db:generate`, `pnpm db:migrate`, and `pnpm db:seed`. Confirm all four committed migrations (initial, reviews, media assets, notification attempts) are applied.
+4. Run `pnpm db:generate`, `pnpm db:migrate`, and `pnpm db:seed`. Confirm all committed migrations are applied, including employee registration approval.
 5. Run API (4000), customer web (3000), and admin (3001). Configure customer web with `NEXT_PUBLIC_API_URL=/api/whyx` and set its server-only `WHYX_API_INTERNAL_URL` to the API base; browser requests then remain same-origin while the Next server talks to Nest internally.
 6. Run `pnpm maps:configure` to populate only the matching ignored web/native files. Start local provider-backed location lookup with `pnpm dev:api:maps`, which sources the server key for that process; never expose the full bundle to a client build.
 

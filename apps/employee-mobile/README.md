@@ -5,6 +5,7 @@ Flutter field application for assigned WhyX service professionals.
 ## Implemented workflows
 
 - mobile OTP sign-in for `SYSTEM_USER` accounts;
+- employee registration requests that remain pending until Workforce approval activates OTP login;
 - access and rotating refresh tokens in platform-backed secure storage;
 - expiry-aware refresh, one retry on HTTP 401, and local/remote sign-out;
 - assigned jobs loaded from `GET /api/v1/employees/me/jobs` with no editable demo fallback;
@@ -30,6 +31,19 @@ flutter run --dart-define=API_BASE_URL=https://api.example.com/api/v1
 `API_URL` remains supported as a legacy fallback, but `API_BASE_URL` takes
 precedence. Keep the `/api/v1` suffix in either value.
 
+## Architecture
+
+New employee app code follows a clean architecture split:
+
+- `lib/core`: environment configuration, network setup, failures, and secure storage contracts.
+- `lib/domain`: UI-independent entities, repository contracts, and use cases.
+- `lib/data`: API-backed data sources such as the Dio-based employee auth session.
+- `lib/presentation`: Flutter UI state management, including Bloc event/state flows.
+
+API transport uses Dio. Presentation logic should prefer Bloc events and immutable
+states instead of widget-local async request state. Root-level app code is limited
+to `main.dart`; feature code lives inside the architecture folders.
+
 The Android Google Maps key is read from `android/maps.properties`, and the iOS
 key is read from `ios/Flutter/MapsSecrets.xcconfig`. Copy their adjacent
 `.example` templates or run the repository Maps configuration script. The real
@@ -43,7 +57,7 @@ on Flutter's debug WebSocket connection:
 
 ```sh
 flutter build web --release \
-  --dart-define=API_BASE_URL=http://127.0.0.1:4199/api/v1
+  --dart-define=API_BASE_URL=http://127.0.0.1:4000/api/v1
 python3 -m http.server 3003 --bind 127.0.0.1 --directory build/web
 ```
 

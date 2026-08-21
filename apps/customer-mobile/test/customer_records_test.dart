@@ -4,8 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:whyx_customer/core/storage/session_storage.dart';
+import 'package:whyx_customer/data/auth/customer_session.dart';
+import 'package:whyx_customer/data/network/whyx_api.dart';
 import 'package:whyx_customer/main.dart';
-import 'package:whyx_customer/whyx_api.dart';
+
+import 'dio_mock.dart';
 
 http.Response success(Object? data, [int status = 200]) => http.Response(
   jsonEncode({'success': true, 'data': data, 'meta': <String, Object?>{}}),
@@ -26,7 +30,7 @@ http.Response failure(String code, String message, [int status = 400]) =>
 Future<CustomerSession> signedInSession(http.Client client) async {
   final session = CustomerSession(
     storage: MemorySessionStorage(),
-    client: client,
+    dio: dioForMockClient(client),
     baseUrl: 'https://api.example.test/api/v1',
   );
   await session.establishFromVerification({
@@ -317,7 +321,7 @@ void main() {
     await tester.pumpWidget(
       quoteApp(
         session,
-        WhyxApi(session: session, client: client),
+        WhyxApi(session: session, dio: dioForMockClient(client)),
         status: 'MORE_INFO_REQUIRED',
       ),
     );
@@ -370,7 +374,10 @@ void main() {
       });
       final session = await signedInSession(client);
       await tester.pumpWidget(
-        quoteApp(session, WhyxApi(session: session, client: client)),
+        quoteApp(
+          session,
+          WhyxApi(session: session, dio: dioForMockClient(client)),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -449,7 +456,10 @@ void main() {
       });
       final session = await signedInSession(client);
       await tester.pumpWidget(
-        quoteApp(session, WhyxApi(session: session, client: client)),
+        quoteApp(
+          session,
+          WhyxApi(session: session, dio: dioForMockClient(client)),
+        ),
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -510,7 +520,10 @@ void main() {
     });
     final session = await signedInSession(client);
     await tester.pumpWidget(
-      quoteApp(session, WhyxApi(session: session, client: client)),
+      quoteApp(
+        session,
+        WhyxApi(session: session, dio: dioForMockClient(client)),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -584,7 +597,7 @@ void main() {
           home: BookingDetailScreen(
             session: session,
             booking: LiveBooking.fromApi(bookingFixture()),
-            api: WhyxApi(session: session, client: client),
+            api: WhyxApi(session: session, dio: dioForMockClient(client)),
           ),
         ),
       );
@@ -664,7 +677,7 @@ void main() {
           booking: LiveBooking.fromApi(
             bookingFixture(status: 'ADDITIONAL_WORK_APPROVAL_PENDING'),
           ),
-          api: WhyxApi(session: session, client: client),
+          api: WhyxApi(session: session, dio: dioForMockClient(client)),
         ),
       ),
     );
@@ -713,7 +726,7 @@ void main() {
             booking: LiveBooking.fromApi(
               bookingFixture(status: 'ADDITIONAL_WORK_APPROVAL_PENDING'),
             ),
-            api: WhyxApi(session: session, client: client),
+            api: WhyxApi(session: session, dio: dioForMockClient(client)),
           ),
         ),
       );

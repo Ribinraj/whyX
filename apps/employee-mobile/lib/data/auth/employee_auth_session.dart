@@ -2,91 +2,26 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:http/http.dart' as http;
+import 'package:dio/dio.dart';
 import 'package:http_parser/http_parser.dart';
 
-const _legacyEmployeeApiBaseUrl = String.fromEnvironment(
-  'API_URL',
-  defaultValue: 'http://10.0.2.2:4000/api/v1',
-);
-
-/// Compile-time API endpoint for the professional app.
-///
-/// `API_BASE_URL` is the monorepo-wide mobile configuration key. `API_URL`
-/// remains a fallback so existing local launch configurations keep working.
-const employeeApiBaseUrl = String.fromEnvironment(
-  'API_BASE_URL',
-  defaultValue: _legacyEmployeeApiBaseUrl,
-);
-
-const _requestTimeout = Duration(seconds: 8);
-
-class ApiFailure implements Exception {
-  const ApiFailure({
-    required this.message,
-    this.code = 'REQUEST_FAILED',
-    this.statusCode,
-  });
-
-  final String code;
-  final String message;
-  final int? statusCode;
-
-  bool get isAuthenticationFailure =>
-      statusCode == 401 || code == 'AUTHENTICATION_REQUIRED';
-
-  @override
-  String toString() => message;
-}
-
-class SessionExpired extends ApiFailure {
-  const SessionExpired()
-    : super(
-        message: 'Your session has expired. Sign in again to continue.',
-        code: 'AUTHENTICATION_REQUIRED',
-        statusCode: 401,
-      );
-}
-
-abstract interface class TokenVault {
-  Future<String?> read(String key);
-  Future<void> write(String key, String value);
-  Future<void> delete(String key);
-}
-
-class SecureTokenVault implements TokenVault {
-  SecureTokenVault({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
-
-  final FlutterSecureStorage _storage;
-
-  @override
-  Future<String?> read(String key) => _storage.read(key: key);
-
-  @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
-
-  @override
-  Future<void> delete(String key) => _storage.delete(key: key);
-}
+import '../../core/config/api_config.dart';
+import '../../core/error/api_failure.dart';
+import '../../core/network/whyx_dio.dart';
+import '../../core/storage/token_vault.dart';
 
 class EmployeeAuthSession {
-  EmployeeAuthSession({
-    TokenVault? vault,
-    http.Client? client,
-    String baseUrl = employeeApiBaseUrl,
-  }) : _vault = vault ?? SecureTokenVault(),
-       _client = client ?? http.Client(),
-       baseUrl = _normalizeBaseUrl(baseUrl);
+  EmployeeAuthSession({TokenVault? vault, Dio? dio, String? baseUrl})
+    : _vault = vault ?? SecureTokenVault(),
+      baseUrl = _resolveBaseUrl(dio, baseUrl),
+      _dio = _configureDio(dio, _resolveBaseUrl(dio, baseUrl));
 
   static const _accessTokenKey = 'whyx.employee.access_token';
   static const _refreshTokenKey = 'whyx.employee.refresh_token';
   static const _accessExpiryKey = 'whyx.employee.access_expiry_utc';
 
   final TokenVault _vault;
-  final http.Client _client;
+  final Dio _dio;
   final String baseUrl;
 
   Future<bool> hasUsableSession() async {
@@ -104,21 +39,20 @@ class EmployeeAuthSession {
     String path,
     Map<String, dynamic> body,
   ) async {
-    final response = await _network(
-      () => _client.post(
-        Uri.parse('$baseUrl$path'),
-        headers: const {'content-type': 'application/json'},
-        body: jsonEncode(body),
-      ),
-    );
+    final response = await _network(() => _dio.post<Object?>(path, data: body));
     return _mapData(response);
+  }
+
+  Future<dynamic> getPublic(String path) async {
+    final response = await _network(() => _dio.get<Object?>(path));
+    return _data(response);
   }
 
   Future<dynamic> get(String path) async {
     final response = await _authenticated(
-      (accessToken) => _client.get(
-        Uri.parse('$baseUrl$path'),
-        headers: {'authorization': 'Bearer $accessToken'},
+      (accessToken) => _dio.get<Object?>(
+        path,
+        options: Options(headers: {'authorization': 'Bearer $accessToken'}),
       ),
     );
     return _data(response);
@@ -129,13 +63,10 @@ class EmployeeAuthSession {
     Map<String, dynamic> body = const {},
   }) async {
     final response = await _authenticated(
-      (accessToken) => _client.post(
-        Uri.parse('$baseUrl$path'),
-        headers: {
-          'authorization': 'Bearer $accessToken',
-          'content-type': 'application/json',
-        },
-        body: jsonEncode(body),
+      (accessToken) => _dio.post<Object?>(
+        path,
+        data: body,
+        options: Options(headers: {'authorization': 'Bearer $accessToken'}),
       ),
     );
     return _data(response);
@@ -185,22 +116,17 @@ class EmployeeAuthSession {
       ),
     };
 
-    final response = await _authenticated((accessToken) async {
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('$baseUrl/media/uploads'),
-      )..headers['authorization'] = 'Bearer $accessToken';
-      request.fields['purpose'] = purpose;
-      request.files.add(
-        await http.MultipartFile.fromPath(
-          'file',
-          filePath,
-          contentType: mediaType,
-        ),
-      );
-      final streamed = await _client.send(request);
-      return http.Response.fromStream(streamed);
+    final formData = FormData.fromMap({
+      'purpose': purpose,
+      'file': await MultipartFile.fromFile(filePath, contentType: mediaType),
     });
+    final response = await _authenticated(
+      (accessToken) => _dio.post<Object?>(
+        '/media/uploads',
+        data: formData,
+        options: Options(headers: {'authorization': 'Bearer $accessToken'}),
+      ),
+    );
     final data = _mapData(response);
     if (data == null ||
         data['storageKey']?.toString().isEmpty != false ||
@@ -242,10 +168,9 @@ class EmployeeAuthSession {
     try {
       if (refreshToken != null && refreshToken.isNotEmpty) {
         await _network(
-          () => _client.post(
-            Uri.parse('$baseUrl/auth/logout'),
-            headers: const {'content-type': 'application/json'},
-            body: jsonEncode({'refreshToken': refreshToken}),
+          () => _dio.post<Object?>(
+            '/auth/logout',
+            data: {'refreshToken': refreshToken},
           ),
         );
       }
@@ -262,8 +187,8 @@ class EmployeeAuthSession {
     await _vault.delete(_accessExpiryKey);
   }
 
-  Future<http.Response> _authenticated(
-    Future<http.Response> Function(String accessToken) request,
+  Future<Response<Object?>> _authenticated(
+    Future<Response<Object?>> Function(String accessToken) request,
   ) async {
     var accessToken = await _accessToken();
     var response = await _network(() => request(accessToken));
@@ -305,10 +230,9 @@ class EmployeeAuthSession {
     }
 
     final response = await _network(
-      () => _client.post(
-        Uri.parse('$baseUrl/auth/refresh'),
-        headers: const {'content-type': 'application/json'},
-        body: jsonEncode({'refreshToken': refreshToken}),
+      () => _dio.post<Object?>(
+        '/auth/refresh',
+        data: {'refreshToken': refreshToken},
       ),
     );
     if (response.statusCode == 401) {
@@ -328,17 +252,26 @@ class EmployeeAuthSession {
     return (await _vault.read(_accessTokenKey))!;
   }
 
-  Future<http.Response> _network(
-    Future<http.Response> Function() request,
+  Future<Response<Object?>> _network(
+    Future<Response<Object?>> Function() request,
   ) async {
     try {
-      return await request().timeout(_requestTimeout);
+      return await request().timeout(whyxRequestTimeout);
     } on TimeoutException {
       throw const ApiFailure(
         message: 'The request timed out. Check your connection and try again.',
         code: 'REQUEST_TIMEOUT',
       );
-    } on http.ClientException {
+    } on DioException catch (error) {
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.sendTimeout) {
+        throw const ApiFailure(
+          message:
+              'The request timed out. Check your connection and try again.',
+          code: 'REQUEST_TIMEOUT',
+        );
+      }
       throw const ApiFailure(
         message:
             'The WhyX service is unavailable. Check your connection and try again.',
@@ -347,20 +280,20 @@ class EmployeeAuthSession {
     }
   }
 
-  dynamic _data(http.Response response) {
+  dynamic _data(Response<Object?> response) {
     final envelope = _envelope(response);
     return envelope['data'];
   }
 
-  Map<String, dynamic>? _mapData(http.Response response) {
+  Map<String, dynamic>? _mapData(Response<Object?> response) {
     final data = _data(response);
     return data is Map<String, dynamic> ? data : null;
   }
 
-  Map<String, dynamic> _envelope(http.Response response) {
+  Map<String, dynamic> _envelope(Response<Object?> response) {
     _throwForFailure(response);
     try {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decodedResponseData(response.data);
       if (decoded is! Map<String, dynamic> || decoded['success'] != true) {
         throw const FormatException('Invalid API envelope');
       }
@@ -373,13 +306,14 @@ class EmployeeAuthSession {
     }
   }
 
-  void _throwForFailure(http.Response response) {
-    if (response.statusCode < 400) return;
+  void _throwForFailure(Response<Object?> response) {
+    final statusCode = response.statusCode ?? 0;
+    if (statusCode < 400) return;
     var code = 'REQUEST_FAILED';
     var message = 'The request could not be completed. Please try again.';
     var hasWhyxErrorEnvelope = false;
     try {
-      final decoded = jsonDecode(response.body);
+      final decoded = _decodedResponseData(response.data);
       if (decoded is Map<String, dynamic>) {
         final error = decoded['error'];
         if (error is Map<String, dynamic>) {
@@ -391,28 +325,41 @@ class EmployeeAuthSession {
     } on FormatException {
       // Preserve the safe generic error for non-JSON provider responses.
     }
-    if (response.statusCode == 404 && !hasWhyxErrorEnvelope) {
+    if (statusCode == 404 && !hasWhyxErrorEnvelope) {
       code = 'API_ENDPOINT_NOT_FOUND';
       message =
           'The WhyX API endpoint was not found. Check API_BASE_URL and make sure it ends with /api/v1.';
     }
-    throw ApiFailure(
-      message: message,
-      code: code,
-      statusCode: response.statusCode,
-    );
+    throw ApiFailure(message: message, code: code, statusCode: statusCode);
+  }
+
+  Object? _decodedResponseData(Object? data) {
+    if (data is String) return jsonDecode(data);
+    return data;
   }
 
   int? _asPositiveInt(dynamic value) {
     final parsed = value is int ? value : int.tryParse(value?.toString() ?? '');
     return parsed != null && parsed > 0 ? parsed : null;
   }
-}
 
-String _normalizeBaseUrl(String value) {
-  final normalized = value.trim().replaceFirst(RegExp(r'/+$'), '');
-  if (normalized.isEmpty) {
-    throw ArgumentError.value(value, 'baseUrl', 'API base URL cannot be empty');
+  static String _resolveBaseUrl(Dio? dio, String? baseUrl) {
+    final configured = baseUrl?.trim();
+    if (configured?.isNotEmpty == true) return normalizeBaseUrl(configured!);
+    final dioBaseUrl = dio?.options.baseUrl.trim();
+    if (dioBaseUrl?.isNotEmpty == true) return normalizeBaseUrl(dioBaseUrl!);
+    return normalizeBaseUrl(employeeApiBaseUrl);
   }
-  return normalized;
+
+  static Dio _configureDio(Dio? dio, String baseUrl) {
+    final client = dio ?? createWhyxDio(baseUrl: baseUrl);
+    client.options
+      ..baseUrl = normalizeBaseUrl(baseUrl)
+      ..connectTimeout ??= whyxRequestTimeout
+      ..receiveTimeout ??= whyxRequestTimeout
+      ..sendTimeout ??= whyxRequestTimeout
+      ..responseType = ResponseType.json
+      ..validateStatus = (_) => true;
+    return client;
+  }
 }

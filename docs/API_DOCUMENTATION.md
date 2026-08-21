@@ -2,7 +2,7 @@
 
 Interactive OpenAPI documentation is served by the API at `/api/docs`, with JSON at `/api/docs/openapi.json`. All application endpoints are versioned below `/api/v1` and use JSON unless a documented upload endpoint uses multipart data.
 
-The current Nest controllers contain 148 HTTP route decorators. OpenAPI remains the exhaustive machine-readable reference; the tables below highlight integration-critical groups rather than duplicating all routes.
+The current Nest controllers contain 156 HTTP route decorators. OpenAPI remains the exhaustive machine-readable reference; the tables below highlight integration-critical groups rather than duplicating all routes.
 
 ## Envelope and errors
 
@@ -35,7 +35,7 @@ Error codes are stable integration contracts; messages may improve over time. Va
 | `/checkout` | revalidate location/price/slot, CASH or configured-provider handling, idempotent booking creation |
 | `/quotes` | request/answers/files/messages, immutable revisions, customer change request/accept/reject |
 | `/bookings` | customer history/timeline, invoice, lifecycle, and one review per completed customer-owned booking |
-| `/employees` | employee profile, availability/skills, assigned job actions |
+| `/employees` | public employee registration requests plus authenticated employee profile, availability/skills, assigned job actions |
 | `/payments` | customer payment detail and explicit development-only capture/fail transitions; admin reads and captured-payment reconciliation are separate |
 | `/media` | authenticated multipart uploads and authorized private reads with validated purpose/type/size and opaque identifiers |
 | `/admin` | dashboard; RBAC-protected catalogue/location/workforce/operations/finance; Super Admin role, permission, user-role, and media inventory; audited notification templates |
@@ -50,7 +50,7 @@ Representative routes below are relative to `/api/v1`, require an authenticated 
 | Pricing | `GET/POST /admin/catalogue/pricing-options`, `GET/PATCH /admin/catalogue/pricing-options/:id` |
 | Serviceability | `GET /admin/serviceability/cities`, `GET/POST /admin/serviceability/pincodes`, `PATCH /admin/serviceability/pincodes/:id` |
 | Operations | `GET /admin/dashboard`, `GET /admin/bookings`, `POST /admin/bookings/:id/assignments`, `GET /admin/quotes`, `GET /admin/operations/bookings/:id`, `POST /admin/operations/bookings/:id/notes`, `POST /admin/operations/bookings/:id/cancellation`, `GET /admin/operations/customers/:id`, `GET /admin/operations/payments/:id`; quote detail/actions remain under `/quotes/:id`, and booking status transitions remain on `POST /bookings/:id/status` |
-| Workforce and accounts | `GET/POST /admin/employees`, `PATCH /admin/employees/:id`, `GET /admin/customers`, `PATCH /admin/customers/:id`, `GET/POST /admin/system-users`, `PATCH /admin/system-users/:id` |
+| Workforce and accounts | `GET/POST /admin/employees`, `PATCH /admin/employees/:id`, `GET /admin/employees/registrations`, `POST /admin/employees/registrations/:id/approval`, `POST /admin/employees/registrations/:id/rejection`, `GET /admin/customers`, `PATCH /admin/customers/:id`, `GET/POST /admin/system-users`, `PATCH /admin/system-users/:id` |
 | Catalogue/workforce detail | `GET/PATCH /admin/catalogue-workforce/services/:id`, nested variant/add-on/custom-option actions, `GET /admin/catalogue-workforce/pincodes/:id`, `PUT /admin/catalogue-workforce/pincodes/:id/mappings`, skill actions, `GET/PATCH /admin/catalogue-workforce/employees/:id`, `PUT /admin/catalogue-workforce/employees/:id/mappings` |
 | Finance and messaging | `GET /admin/payments`, `POST /admin/payments/:id/reconcile`, `GET /admin/notifications`, `GET /admin/notifications/:id`, `GET/POST /admin/notification-templates`, `PATCH/DELETE /admin/notification-templates/:id` |
 | Governance | `GET /admin/audit-logs`, `GET /admin/audit-logs/:id`, `GET/PUT /admin/settings` |
@@ -63,6 +63,8 @@ Provider operations are exposed only when the domain and provider integration ca
 The `/admin/system/*` surface is Super Admin-only. Role names and permission keys are immutable. Role description/active state, complete permission replacement, and complete multi-role user assignment are transactional and audited; compatible role-name assignment payloads are accepted for the legacy system-user workflow. The API rejects deactivation of the protected `SUPER_ADMIN` role, self-removal of that role, and any mutation that would leave no active Super Admin. User-role changes revoke that user's refresh sessions.
 
 Notification templates use the `notifications.manage` permission. Super Admin, Admin, and Manager may list; writes require Super Admin or Admin. Create fixes the event/channel identity, edit changes title/body/active state, and delete soft-deactivates. `{{variable_name}}` placeholders are substituted from event data, while unknown placeholders remain visible rather than being invented or silently dropped.
+
+Employee self-registration uses `POST /employees/registrations` for applicant profile, coverage, and service details only. Employee code remains admin-owned, and the public form does not ask applicants to choose in-house or third-party classification. The API creates an inactive `SYSTEM_USER` plus pending `Employee` placeholder, records in-app notifications for active Super Admin/Admin/Manager users, and rejects OTP login while the account is pending or rejected. Workforce approvers use the admin approval/rejection routes above; approval requires the admin-assigned employee code and activates the system account and employee profile, while rejection keeps login unavailable.
 
 `GET /admin/dashboard` supplies live Asia/Kolkata metrics plus database-derived three-hour booking demand, non-overlapping work-pipeline stages, recent booking status history, and the nearest unassigned booking queue. Currency summary values remain integer paise in the API; the admin presentation adapter converts them only for display.
 

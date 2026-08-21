@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 enum JobStatus {
   created,
   paymentPending,
@@ -76,15 +74,6 @@ extension JobStatusText on JobStatus {
     JobStatus.onHold => 'Job is on hold',
     JobStatus.refundPending || JobStatus.refunded => 'No field action',
     _ => 'No field action available',
-  };
-
-  IconData get waitingIcon => switch (this) {
-    JobStatus.additionalWorkApprovalPending ||
-    JobStatus.customerConfirmationPending => Icons.hourglass_top_rounded,
-    JobStatus.completed => Icons.verified_rounded,
-    JobStatus.cancelled => Icons.cancel_outlined,
-    JobStatus.onHold => Icons.pause_circle_outline_rounded,
-    _ => Icons.info_outline_rounded,
   };
 
   bool get isActiveWork => switch (this) {

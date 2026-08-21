@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-08-20 — Employee registration approval
+
+### Added
+
+- Employee self-registration API creates inactive pending workforce profiles, queues in-app admin notifications, and keeps OTP login blocked until a Workforce approver accepts the request.
+- Admin Workforce now includes a pending employee-registration queue with approve/reject actions and internal decision notes.
+- Employee Flutter login now offers a registration form for contact, coverage, and qualified services sourced from live location/catalogue endpoints; employee code is assigned by Workforce admins during approval.
+
+### Verified
+
+- Applied the employee-registration approval migration locally, regenerated Prisma, passed API Workforce unit tests, API typecheck, admin web typecheck, admin Workforce registration test suite, employee Flutter analyze/tests, and a live API smoke covering pending login denial, admin approval, and post-approval OTP access.
+
 ## 2026-08-18 — Bootstrap verification and audit remediation
 
 ### Corrected

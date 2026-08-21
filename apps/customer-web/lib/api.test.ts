@@ -60,6 +60,11 @@ describe("WhyX live API adapter", () => {
           pricingType: "FIXED",
           basePricePaise: 69900,
           category: { id: "category-1", name: "Home Appliance Repairs", slug: "appliance-repair" },
+          ratingSummary: {
+            averageRating: 4.7,
+            reviewCount: 18,
+            comments: [{ id: "review-1", rating: 5, comment: "Fast diagnosis and clear explanation.", customerName: "Asha M.", createdAt: "2026-08-14T10:00:00.000Z" }],
+          },
           variants: [
             { id: "tv", name: "Television", description: "TV diagnosis", pricePaise: 44900, estimatedDurationMinutes: 75 },
             { id: "washer", name: "Washing machine", description: "Washing machine diagnosis", pricePaise: 34900, estimatedDurationMinutes: 75 },
@@ -74,8 +79,40 @@ describe("WhyX live API adapter", () => {
     const result = await getServices("570017");
 
     expect(result.source).toBe("api");
-    expect(result.data[0]).toMatchObject({ slug: "home-appliance-repairs", pricePaise: 34900 });
+    expect(result.data[0]).toMatchObject({
+      slug: "home-appliance-repairs",
+      pricePaise: 34900,
+      rating: 4.7,
+      reviewCount: 18,
+      reviews: [{ comment: "Fast diagnosis and clear explanation.", customerName: "Asha M." }],
+    });
     expect(result.data[0]?.variants.find((variant) => variant.id === "washer")?.detail).toBe("Washing machine diagnosis");
+  });
+
+  it("does not fall back to seed ratings when the API has no service rating summary", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: [{
+          id: "plumbing-1",
+          slug: "plumbing-repair-visit",
+          name: "Plumbing Repair Visit",
+          pricingType: "FIXED",
+          basePricePaise: 29900,
+          category: { id: "category-1", name: "Plumbing", slug: "plumbing" },
+          variants: [],
+          addOns: [],
+        }],
+        meta: { page: 1, pageSize: 50, total: 1 },
+      }),
+    }));
+
+    const result = await getServices("570017");
+
+    expect(result.source).toBe("api");
+    expect(result.data[0]).toMatchObject({ slug: "plumbing", rating: 0, reviewCount: 0, reviews: [] });
   });
 
   it("keeps Google Places credentials server-side for autocomplete and place resolution", async () => {

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -60,4 +61,20 @@ export class CreateReviewDto {
   @IsString()
   @MaxLength(2000)
   reviewText?: string;
+}
+
+export class AdminReviewQueryDto {
+  @ApiPropertyOptional({ enum: ['pending', 'approved', 'rejected', 'all'], default: 'pending' })
+  @IsOptional()
+  @IsIn(['pending', 'approved', 'rejected', 'all'])
+  status?: 'pending' | 'approved' | 'rejected' | 'all';
+}
+
+export class ModerateReviewDto {
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @Transform(trimOptionalText)
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
 }

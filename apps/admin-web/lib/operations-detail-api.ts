@@ -195,11 +195,15 @@ export interface BookingDetail {
     issueDate: string;
   };
   review: null | {
+    id: string;
     overallRating: number;
     professionalismRating: number | null;
     qualityRating: number | null;
     punctualityRating: number | null;
     reviewText: string | null;
+    approved: boolean;
+    approvedAt: string | null;
+    approvedByUserId: string | null;
     createdAt: string;
   };
   capabilities: { canAddInternalNote: boolean; canReadServiceProofs: boolean; canCancel: boolean };
@@ -337,6 +341,14 @@ export function cancelAdminBooking(id: string, reason: string, token: string) {
   return api.post<BookingDetail>(
     `${base}/bookings/${encodeURIComponent(id)}/cancellation`,
     { reason },
+    token,
+  );
+}
+
+export function approveBookingReview(id: string, token: string) {
+  return api.post<BookingDetail>(
+    `${base}/bookings/${encodeURIComponent(id)}/review/approval`,
+    {},
     token,
   );
 }

@@ -3,7 +3,12 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:whyx_customer/whyx_api.dart';
+import 'package:whyx_customer/core/error/api_failure.dart';
+import 'package:whyx_customer/core/storage/session_storage.dart';
+import 'package:whyx_customer/data/auth/customer_session.dart';
+import 'package:whyx_customer/data/network/whyx_api.dart';
+
+import 'dio_mock.dart';
 
 http.Response envelope(Object? data, {int status = 200}) => http.Response(
   jsonEncode({'success': true, 'data': data, 'meta': {}}),
@@ -79,7 +84,7 @@ void main() {
       });
       final session = CustomerSession(
         storage: MemorySessionStorage(),
-        client: client,
+        dio: dioForMockClient(client),
         baseUrl: 'https://api.example.test/api/v1',
       );
       await session.establishFromVerification({
@@ -90,7 +95,7 @@ void main() {
           'expiresInSeconds': 900,
         },
       });
-      final api = WhyxApi(session: session, client: client);
+      final api = WhyxApi(session: session, dio: dioForMockClient(client));
 
       final profile = await api.get('/auth/me', authenticated: true);
 
@@ -112,10 +117,10 @@ void main() {
     );
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
-    final api = WhyxApi(session: session, client: client);
+    final api = WhyxApi(session: session, dio: dioForMockClient(client));
 
     await expectLater(
       api.get('/categories', query: {'pincode': '570001'}),
@@ -148,7 +153,7 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
     await session.establishFromVerification({
@@ -159,7 +164,7 @@ void main() {
         'expiresInSeconds': 900,
       },
     });
-    final api = WhyxApi(session: session, client: client);
+    final api = WhyxApi(session: session, dio: dioForMockClient(client));
 
     final uploaded = await api.uploadFileBytes(
       const [0xff, 0xd8, 0xff, 0xd9],
@@ -186,7 +191,7 @@ void main() {
       });
       final session = CustomerSession(
         storage: MemorySessionStorage(),
-        client: client,
+        dio: dioForMockClient(client),
         baseUrl: 'https://api.example.test/api/v1',
       );
       await session.establishFromVerification({
@@ -197,7 +202,7 @@ void main() {
           'expiresInSeconds': 900,
         },
       });
-      final api = WhyxApi(session: session, client: client);
+      final api = WhyxApi(session: session, dio: dioForMockClient(client));
 
       final booking = await api.post(
         '/checkout',
@@ -234,7 +239,7 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
     await session.establishFromVerification({
@@ -245,7 +250,7 @@ void main() {
         'expiresInSeconds': 900,
       },
     });
-    final api = WhyxApi(session: session, client: client);
+    final api = WhyxApi(session: session, dio: dioForMockClient(client));
 
     final booking = await api.post(
       '/checkout',
@@ -277,7 +282,7 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
     await session.establishFromVerification({
@@ -288,7 +293,7 @@ void main() {
         'expiresInSeconds': 900,
       },
     });
-    final api = WhyxApi(session: session, client: client);
+    final api = WhyxApi(session: session, dio: dioForMockClient(client));
 
     final cart = await api.put(
       '/cart/items',

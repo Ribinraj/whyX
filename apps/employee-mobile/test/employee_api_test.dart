@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:whyx_employee/employee_api.dart';
+import 'package:whyx_employee/core/error/api_failure.dart';
+import 'package:whyx_employee/core/storage/token_vault.dart';
+import 'package:whyx_employee/data/auth/employee_auth_session.dart';
 
 class MemoryTokenVault implements TokenVault {
   final values = <String, String>{};
@@ -19,10 +21,60 @@ class MemoryTokenVault implements TokenVault {
   Future<void> write(String key, String value) async => values[key] = value;
 }
 
-http.Response envelope(Object? data, {int status = 200}) => http.Response(
-  jsonEncode({'success': status < 400, 'data': data, 'meta': {}}),
+class MockDioAdapter implements HttpClientAdapter {
+  MockDioAdapter(this.handler);
+
+  final Future<ResponseBody> Function(RequestOptions options, List<int> body)
+  handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final body = <int>[];
+    if (requestStream != null) {
+      await for (final chunk in requestStream) {
+        body.addAll(chunk);
+      }
+    }
+    return handler(options, body);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Dio dioFor(
+  Future<ResponseBody> Function(RequestOptions options, List<int> body) handler,
+) {
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: 'https://api.example.test/api/v1',
+      validateStatus: (_) => true,
+      responseType: ResponseType.json,
+    ),
+  );
+  dio.httpClientAdapter = MockDioAdapter(handler);
+  return dio;
+}
+
+ResponseBody envelope(Object? data, {int status = 200}) =>
+    ResponseBody.fromString(
+      jsonEncode({'success': status < 400, 'data': data, 'meta': {}}),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+
+ResponseBody rawJson(Object data, int status) => ResponseBody.fromString(
+  jsonEncode(data),
   status,
-  headers: {'content-type': 'application/json'},
+  headers: {
+    Headers.contentTypeHeader: [Headers.jsonContentType],
+  },
 );
 
 void main() {
@@ -37,8 +89,8 @@ void main() {
             .subtract(const Duration(minutes: 1))
             .toIso8601String();
       var refreshCalls = 0;
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/auth/refresh')) {
+      final dio = dioFor((options, _) async {
+        if (options.uri.path.endsWith('/auth/refresh')) {
           refreshCalls += 1;
           return envelope({
             'accessToken': 'access-two',
@@ -46,14 +98,10 @@ void main() {
             'expiresInSeconds': 900,
           });
         }
-        expect(request.headers['authorization'], 'Bearer access-two');
+        expect(options.headers['authorization'], 'Bearer access-two');
         return envelope(<Object>[]);
       });
-      final session = EmployeeAuthSession(
-        vault: vault,
-        client: client,
-        baseUrl: 'https://api.example.test/api/v1',
-      );
+      final session = EmployeeAuthSession(vault: vault, dio: dio);
 
       expect(await session.get('/employees/me/jobs'), isEmpty);
       expect(refreshCalls, 1);
@@ -66,8 +114,7 @@ void main() {
       ..values['whyx.employee.access_token'] = 'arbitrary-stale-token';
     final session = EmployeeAuthSession(
       vault: vault,
-      client: MockClient((_) async => envelope(null)),
-      baseUrl: 'https://api.example.test/api/v1',
+      dio: dioFor((_, _) async => envelope(null)),
     );
 
     expect(session.get('/employees/me/jobs'), throwsA(isA<SessionExpired>()));
@@ -82,8 +129,8 @@ void main() {
           .add(const Duration(minutes: 10))
           .toIso8601String();
     var jobCalls = 0;
-    final client = MockClient((request) async {
-      if (request.url.path.endsWith('/auth/refresh')) {
+    final dio = dioFor((options, _) async {
+      if (options.uri.path.endsWith('/auth/refresh')) {
         return envelope({
           'accessToken': 'access-two',
           'refreshToken': 'refresh-two',
@@ -92,14 +139,10 @@ void main() {
       }
       jobCalls += 1;
       if (jobCalls == 1) return envelope(null, status: 401);
-      expect(request.headers['authorization'], 'Bearer access-two');
+      expect(options.headers['authorization'], 'Bearer access-two');
       return envelope(<Object>[]);
     });
-    final session = EmployeeAuthSession(
-      vault: vault,
-      client: client,
-      baseUrl: 'https://api.example.test/api/v1',
-    );
+    final session = EmployeeAuthSession(vault: vault, dio: dio);
 
     expect(await session.get('/employees/me/jobs'), isEmpty);
     expect(jobCalls, 2);
@@ -115,16 +158,16 @@ void main() {
             .toUtc()
             .add(const Duration(minutes: 10))
             .toIso8601String();
-      final client = MockClient((request) async {
+      final dio = dioFor((options, _) async {
         expect(
-          request.url.toString(),
+          options.uri.toString(),
           'https://api.example.test/api/v1/employees/me/jobs',
         );
         return envelope(<Object>[]);
       });
       final session = EmployeeAuthSession(
         vault: vault,
-        client: client,
+        dio: dio,
         baseUrl: 'https://api.example.test/api/v1/',
       );
 
@@ -144,12 +187,8 @@ void main() {
             .toIso8601String();
       final session = EmployeeAuthSession(
         vault: vault,
-        client: MockClient(
-          (_) async => http.Response(
-            jsonEncode({'message': 'Route not found.'}),
-            404,
-            headers: {'content-type': 'application/json'},
-          ),
+        dio: dioFor(
+          (_, _) async => rawJson({'message': 'Route not found.'}, 404),
         ),
         baseUrl: 'https://wrong-service.example.test/api/v1',
       );
@@ -191,12 +230,12 @@ void main() {
     String? authorization;
     String? contentType;
     String? requestBody;
-    final client = MockClient((request) async {
-      method = request.method;
-      path = request.url.path;
-      authorization = request.headers['authorization'];
-      contentType = request.headers['content-type'];
-      requestBody = utf8.decode(request.bodyBytes, allowMalformed: true);
+    final dio = dioFor((options, body) async {
+      method = options.method;
+      path = options.uri.path;
+      authorization = options.headers['authorization']?.toString();
+      contentType = options.contentType;
+      requestBody = utf8.decode(body, allowMalformed: true);
       return envelope({
         'storageKey': 'service-evidence/job-1/before.jpg',
         'purpose': 'SERVICE_BEFORE',
@@ -207,11 +246,7 @@ void main() {
         'checksumSha256': 'checksum',
       });
     });
-    final session = EmployeeAuthSession(
-      vault: vault,
-      client: client,
-      baseUrl: 'https://api.example.test/api/v1',
-    );
+    final session = EmployeeAuthSession(vault: vault, dio: dio);
 
     try {
       final uploaded = await session.uploadMedia(

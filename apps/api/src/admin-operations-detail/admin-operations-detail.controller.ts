@@ -49,6 +49,14 @@ export class AdminOperationsDetailController {
     return this.details.cancelBooking(principal, id, dto.reason);
   }
 
+  @Post('bookings/:id/review/approval')
+  @Roles(SystemRole.SUPER_ADMIN, SystemRole.ADMIN, SystemRole.MANAGER)
+  @Permissions('bookings.manage')
+  @ApiOperation({ summary: 'Approve a completed booking review for public catalogue display' })
+  approveReview(@CurrentUser() principal: AuthPrincipal, @Param('id') id: string) {
+    return this.details.approveReview(principal, id);
+  }
+
   @Get('customers/:id')
   @Permissions('customers.read')
   @ApiOperation({ summary: 'Read a complete customer operations record' })

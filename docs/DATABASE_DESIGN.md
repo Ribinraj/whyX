@@ -2,7 +2,7 @@
 
 The implemented Prisma schema in `database/schema.prisma` is authoritative. This document records the invariants it is intended to preserve.
 
-The current schema contains 54 models and 22 enums. Four migrations are committed: the initial schema followed by additive reviews, media-assets, and notification-attempt migrations.
+The current schema contains 54 models and 23 enums. Seven migrations are committed: the initial schema followed by additive reviews, media-assets, notification-attempt, review moderation, review rejection, and employee registration approval migrations.
 
 ## Domain relationships
 
@@ -40,6 +40,7 @@ erDiagram
 - Monetary columns use integer paise (`Int` / `BigInt` as appropriate). Currency defaults to `INR`.
 - Catalogue prices are current configuration. Booking items, quotation revisions, approved additional work, and invoices store their own name/price/tax/quantity snapshots.
 - Historic business records are retained. Catalogue/workforce records use active/archive flags or controlled soft deletion.
+- Employee self-registration is represented on `Employee` with an explicit approval status and decision timestamps. Pending or rejected profiles keep the linked `SystemUser` inactive, so OTP login remains blocked until approval. Self-registered applicants do not choose employee codes; Workforce admins assign the final code when approving the profile.
 - Many-to-many relationships use join tables; comma-separated identifiers are prohibited.
 - Pincode serviceability has uniqueness across location + subject and indexes supporting customer catalogue queries.
 - OTP records store a one-way digest, purpose, expiry, attempt count, cooldown, and consumed time; plain OTPs are never persisted.
@@ -51,4 +52,4 @@ erDiagram
 
 ## Migration and seed policy
 
-Migrations are committed and applied in order; deploy all four before starting the current API. Seeds are idempotent by stable codes/slugs/mobile numbers, include Mysuru locations, the five initial categories, 17 in-app notification templates, and 25 canonical permissions with exact role links, and create the master admin `7756873424` without embedding an OTP or production secret. The final verification ran the seed twice without duplication.
+Migrations are committed and applied in order; deploy all seven before starting the current API. Seeds are idempotent by stable codes/slugs/mobile numbers, include Mysuru locations, the five initial categories, 17 in-app notification templates, and 25 canonical permissions with exact role links, and create the master admin `7756873424` without embedding an OTP or production secret. The final verification ran the seed twice without duplication.

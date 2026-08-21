@@ -1,5 +1,14 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
-import { ActorType, AdditionalWorkStatus, MediaPurpose, PhotoType } from '../../generated/prisma';
+import {
+  AccountStatus,
+  ActorType,
+  AdditionalWorkStatus,
+  EmployeeApprovalStatus,
+  EmploymentType,
+  MediaPurpose,
+  NotificationChannel,
+  PhotoType,
+} from '../../generated/prisma';
 import { AuthPrincipal } from '../common/types/auth-principal';
 import { BookingsService } from '../bookings/bookings.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -188,6 +197,117 @@ describe('WorkforceService employee discovery', () => {
         ],
       }),
     });
+  });
+});
+
+describe('WorkforceService employee registration approvals', () => {
+  const admin: AuthPrincipal = {
+    subject: 'admin-user-1',
+    actorType: ActorType.SYSTEM_USER,
+    mobile: '7756873424',
+    roles: [],
+  };
+
+  it('creates self-registrations as inactive pending employees and notifies admins', async () => {
+    const notificationCreateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const tx = {
+      systemUser: {
+        create: jest.fn().mockResolvedValue({ id: 'employee-user-1', name: 'Ravi Kumar', mobile: '9876543210' }),
+        findMany: jest.fn().mockResolvedValue([{ id: 'admin-user-1' }]),
+      },
+      employee: {
+        create: jest.fn().mockResolvedValue({
+          id: 'employee-1',
+          employeeCode: 'WHYX-P-1',
+          approvalStatus: EmployeeApprovalStatus.PENDING,
+          approvalRequestedAt: new Date('2026-08-20T06:00:00.000Z'),
+        }),
+      },
+      notification: { createMany: notificationCreateMany },
+    };
+    const prisma = {
+      systemUser: { findUnique: jest.fn().mockResolvedValue(null) },
+      employee: { findUnique: jest.fn().mockResolvedValue(null) },
+      role: { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'role-employee' }) },
+      $transaction: jest.fn(async (operation: (client: typeof tx) => Promise<unknown>) => operation(tx)),
+    } as unknown as PrismaService;
+    const service = new WorkforceService(prisma, {} as BookingsService);
+
+    await service.registerEmployee({
+      name: 'Ravi Kumar',
+      mobile: '9876543210',
+      serviceIds: ['service-1'],
+    });
+
+    expect(tx.systemUser.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: AccountStatus.INACTIVE }),
+    }));
+    expect(tx.employee.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        active: false,
+        available: false,
+        employmentType: EmploymentType.IN_HOUSE,
+        approvalStatus: EmployeeApprovalStatus.PENDING,
+      }),
+    }));
+    expect(notificationCreateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: [expect.objectContaining({
+        recipientId: 'admin-user-1',
+        event: 'EMPLOYEE_REGISTRATION_SUBMITTED',
+        channel: NotificationChannel.IN_APP,
+      })],
+    }));
+  });
+
+  it('approves pending registrations by activating the account and recording an audit event', async () => {
+    const employee = {
+      id: 'employee-1',
+      systemUserId: 'employee-user-1',
+      approvalStatus: EmployeeApprovalStatus.PENDING,
+      systemUser: { id: 'employee-user-1' },
+    };
+    const prisma = {
+      employee: {
+        findFirst: jest.fn()
+          .mockResolvedValueOnce(employee)
+          .mockResolvedValueOnce(null),
+        update: jest.fn().mockResolvedValue({ ...employee, approvalStatus: EmployeeApprovalStatus.APPROVED }),
+        count: jest.fn().mockResolvedValue(0),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      systemUser: { update: jest.fn().mockResolvedValue({ id: 'employee-user-1' }) },
+      auditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) },
+      $transaction: jest.fn(async (input: unknown) => {
+        if (Array.isArray(input)) {
+          return Promise.all(input);
+        }
+        return input;
+      }),
+    } as unknown as PrismaService;
+    const service = new WorkforceService(prisma, {} as BookingsService);
+
+    await service.approveRegistration(admin, 'employee-1', {
+      employeeCode: 'whyx-e-0099',
+      note: 'Documents verified.',
+    });
+
+    expect(prisma.systemUser.update).toHaveBeenCalledWith({
+      where: { id: 'employee-user-1' },
+      data: { status: AccountStatus.ACTIVE },
+    });
+    expect(prisma.employee.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'employee-1' },
+      data: expect.objectContaining({
+        employeeCode: 'WHYX-E-0099',
+        active: true,
+        available: true,
+        approvalStatus: EmployeeApprovalStatus.APPROVED,
+        approvedByUserId: admin.subject,
+      }),
+    }));
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'EMPLOYEE_REGISTRATION_APPROVED' }),
+    }));
   });
 });
 

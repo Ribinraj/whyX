@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, ChevronRight, Clock3, Info, MapPin, MessageSquareText, Minus, Plus, ShieldCheck, ShoppingBag, Star, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Info, MapPin, MessageSquareText, Minus, Plus, ShieldCheck, ShoppingBag, Star, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -72,8 +72,7 @@ export function ServiceDetail({ service, cityIntro = false }: { service: Service
             <ServiceImage src={service.image} alt={`${service.name} service in Mysuru`} priority className="h-[300px] rounded-[2rem] sm:h-[470px]" />
             <div className="mt-7 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#5D6A81]">
               <span className="rounded-full bg-[#E7F0FF] px-3 py-1.5 font-bold text-brand">{service.categoryName}</span>
-              {service.reviewCount > 0 ? <span className="inline-flex items-center gap-1"><Star aria-hidden="true" className="h-4 w-4 fill-signal text-signal" /><strong className="text-ink">{service.rating}</strong> ({service.reviewCount})</span> : null}
-              {service.durationMinutes ? <span className="inline-flex items-center gap-1"><Clock3 aria-hidden="true" className="h-4 w-4" />About {Math.round(service.durationMinutes / 60 * 10) / 10} {service.durationMinutes === 60 ? "hour" : "hours"}</span> : null}
+              {liveService.reviewCount > 0 ? <span className="inline-flex items-center gap-1"><Star aria-hidden="true" className="h-4 w-4 fill-signal text-signal" /><strong className="text-ink">{liveService.rating}</strong> ({liveService.reviewCount})</span> : null}
             </div>
             <p className="eyebrow mt-5">{service.eyebrow}</p>
             <h1 className="display-title mt-2 text-4xl sm:text-5xl">{service.name}</h1>
@@ -87,6 +86,8 @@ export function ServiceDetail({ service, cityIntro = false }: { service: Service
             </div>
 
             <section className="mt-10 border-y border-[#DCE4EF] py-8"><h2 className="display-title text-2xl">Before the visit</h2><ul className="mt-4 grid gap-3 text-sm leading-6 text-[#536078] sm:grid-cols-2">{service.instructions.map((item) => <li key={item} className="flex gap-2"><Info aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-brand" />{item}</li>)}</ul></section>
+
+            <ServiceReviews service={liveService} />
 
             {liveService.pricingType === "CUSTOM_QUOTE" ? <div className="mt-10"><QuoteRequestForm serviceId={liveService.id} serviceSlug={service.slug} serviceName={service.categoryName} customFields={liveService.customFields} available={available} /></div> : null}
 
@@ -130,4 +131,51 @@ export function ServiceDetail({ service, cityIntro = false }: { service: Service
 
 function ScopeList({ title, items, positive = false }: { title: string; items: string[]; positive?: boolean }) {
   return <div className="rounded-3xl border border-[#DCE4EF] bg-white p-5"><h2 className="font-display text-lg font-bold">{title}</h2><ul className="mt-4 space-y-3 text-sm leading-5 text-[#56637B]">{items.map((item) => <li key={item} className="flex gap-2">{positive ? <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <X aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#A24B27]" />}{item}</li>)}</ul></div>;
+}
+
+function ServiceReviews({ service }: { service: Service }) {
+  const reviews = service.reviews ?? [];
+  if (!service.reviewCount) return null;
+  return (
+    <section className="mt-10 border-b border-[#DCE4EF] pb-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="eyebrow">Customer ratings</p>
+          <h2 className="display-title mt-2 text-2xl">Reviews for {service.name}</h2>
+        </div>
+        <div className="inline-flex w-fit items-center gap-3 rounded-2xl border border-[#DCE4EF] bg-white px-4 py-3">
+          <span className="inline-flex items-center gap-1 rounded-lg bg-[#1F7A3F] px-2.5 py-1 text-sm font-extrabold text-white">
+            {service.rating}
+            <Star aria-hidden="true" className="h-3.5 w-3.5 fill-white text-white" />
+          </span>
+          <span className="text-sm font-bold text-[#536078]">{service.reviewCount} review{service.reviewCount === 1 ? "" : "s"}</span>
+        </div>
+      </div>
+      {reviews.length ? (
+        <div className="mt-5 divide-y divide-[#E3EAF3] border-y border-[#E3EAF3]">
+          {reviews.map((review) => (
+            <article key={review.id} className="py-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[#1F7A3F] px-2 py-0.5 text-xs font-extrabold text-white">
+                  {review.rating}
+                  <Star aria-hidden="true" className="h-3 w-3 fill-white text-white" />
+                </span>
+                <p className="text-sm font-extrabold text-ink">{review.customerName}</p>
+                <time className="text-xs text-[#7A879A]">{formatReviewDate(review.createdAt)}</time>
+              </div>
+              <p className="mt-3 max-w-3xl text-sm leading-6 text-[#536078]">{review.comment}</p>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-[#647188]">Approved ratings are available. Written comments will appear after moderation.</p>
+      )}
+    </section>
+  );
+}
+
+function formatReviewDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(date);
 }

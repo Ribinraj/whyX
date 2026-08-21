@@ -1,9 +1,9 @@
 import { categories, findService, MYSURU_PINCODES, services } from "@/lib/seed-data";
 import { purgeLegacyCommercialRecords } from "@/lib/local-bookings";
-import type { AddressInput, ApiEnvelope, Booking, BookingReview, CheckoutIntent, CheckoutPaymentMethod, CreateBookingReviewInput, CustomerAddress, CustomerAddressInput, CustomerProfile, DevelopmentPaymentReceipt, QuoteRequestDetail, QuoteRequestSummary, ResilientResult, Service, ServiceAddon, ServiceCategory, ServiceCustomField, ServiceVariant } from "@/lib/types";
+import type { AddressInput, ApiEnvelope, Booking, BookingReview, CheckoutIntent, CheckoutPaymentMethod, CreateBookingReviewInput, CustomerAddress, CustomerAddressInput, CustomerProfile, DevelopmentPaymentReceipt, QuoteRequestDetail, QuoteRequestSummary, ResilientResult, Service, ServiceAddon, ServiceCategory, ServiceCustomField, ServiceReviewPreview, ServiceVariant } from "@/lib/types";
 
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "/api/whyx").replace(/\/$/, "");
-const FALLBACK_NOTICE = "Live WhyX services are temporarily unreachable. Showing the labelled review catalogue; no fallback action is sent to operations.";
+const FALLBACK_NOTICE = "Live WhyX services are temporarily unreachable. Showing the labelled preview catalogue; no fallback action is sent to operations.";
 const ACCESS_KEY = "whyx-access-token-v1";
 const REFRESH_KEY = "whyx-refresh-token-v1";
 const CART_KEY = "whyx-api-cart-token-v1";
@@ -102,12 +102,17 @@ interface LiveCategory {
 interface LiveVariant { id: string; name: string; description?: string | null; pricePaise: number; estimatedDurationMinutes?: number }
 interface LiveAddon { id: string; name: string; description?: string | null; pricePaise: number; maximumQuantity?: number | null }
 interface LiveCustomField { id: string; fieldKey: string; label: string; required: boolean; fieldType: string }
+interface LiveRatingSummary {
+  averageRating?: number | null;
+  reviewCount?: number;
+  comments?: Array<{ id: string; rating: number; comment: string; customerName: string; createdAt: string }>;
+}
 interface LiveService {
   id: string; slug: string; name: string; shortDescription?: string | null; detailedDescription?: string | null;
   pricingType: "FIXED" | "CUSTOM_QUOTE"; basePricePaise?: number | null; estimatedDurationMinutes?: number;
   category?: { id: string; name: string; slug: string }; variants?: LiveVariant[]; addOns?: LiveAddon[];
   customFields?: LiveCustomField[]; inclusions?: unknown; exclusions?: unknown; thumbnailUrl?: string | null;
-  warranty?: string | null;
+  warranty?: string | null; ratingSummary?: LiveRatingSummary;
 }
 
 function asStrings(value: unknown): string[] { return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []; }
@@ -135,18 +140,27 @@ function mapService(item: LiveService, pincode: string): Service {
   const variants: ServiceVariant[] = (item.variants ?? []).map((variant) => ({
     id: variant.id,
     name: variant.name,
-    detail: variant.description ?? seed?.variants.find((candidate) => candidate.name.toLowerCase() === variant.name.toLowerCase())?.detail ?? (variant.estimatedDurationMinutes ? `About ${variant.estimatedDurationMinutes} minutes` : "Configured service option"),
+    detail: variant.description ?? seed?.variants.find((candidate) => candidate.name.toLowerCase() === variant.name.toLowerCase())?.detail ?? "Configured service option",
     pricePaise: variant.pricePaise,
   }));
   const lowestVariantPricePaise = variants.reduce<number | undefined>((lowest, variant) => lowest === undefined || variant.pricePaise < lowest ? variant.pricePaise : lowest, undefined);
   const addons: ServiceAddon[] = (item.addOns ?? []).map((addon) => ({ id: addon.id, name: addon.name, description: addon.description ?? "Optional addition to this service", pricePaise: addon.pricePaise, maxQuantity: addon.maximumQuantity ?? 5 }));
   const customFields: ServiceCustomField[] = (item.customFields ?? []).map((field) => ({ id: field.id, fieldKey: field.fieldKey, label: field.label, required: field.required, fieldType: field.fieldType }));
+  const ratingSummary = item.ratingSummary;
+  const approvedReviews: ServiceReviewPreview[] = (ratingSummary?.comments ?? []).map((review) => ({
+    id: review.id,
+    rating: review.rating,
+    comment: review.comment,
+    customerName: review.customerName,
+    createdAt: review.createdAt,
+  }));
   return {
     id: item.id, slug: uiSlug, categorySlug: seed?.categorySlug ?? categorySlug, categoryName: item.category?.name ?? seed?.categoryName ?? "Home Services",
     name: item.name, eyebrow: seed?.eyebrow ?? "Verified help at home", shortDescription: item.shortDescription ?? seed?.shortDescription ?? `WhyX ${item.name.toLowerCase()} service.`,
     description: item.detailedDescription ?? item.shortDescription ?? seed?.description ?? `Book ${item.name.toLowerCase()} with a verified WhyX professional.`,
     image: item.thumbnailUrl ?? seed?.image ?? categoryImage(categorySlug), pricingType: item.pricingType, pricePaise: lowestVariantPricePaise ?? item.basePricePaise ?? undefined,
-    originalPricePaise: undefined, rating: 0, reviewCount: 0, durationMinutes: item.estimatedDurationMinutes,
+    originalPricePaise: undefined, rating: ratingSummary?.averageRating ?? 0, reviewCount: ratingSummary?.reviewCount ?? 0, reviews: approvedReviews,
+    durationMinutes: item.estimatedDurationMinutes,
     featured: true, warranty: item.warranty ?? seed?.warranty ?? "WhyX workmanship support", variants, addons,
     inclusions: asStrings(item.inclusions).length ? asStrings(item.inclusions) : seed?.inclusions ?? [], exclusions: asStrings(item.exclusions).length ? asStrings(item.exclusions) : seed?.exclusions ?? [],
     instructions: seed?.instructions ?? [], keywords: seed?.keywords ?? [item.name, item.category?.name ?? ""], faqs: seed?.faqs ?? [], serviceablePincodes: [pincode], customFields
@@ -197,7 +211,7 @@ export async function checkServiceability(pincode: string): Promise<ResilientRes
     return { data: { serviceable: live.serviceable, city: typeof live.city === "string" ? live.city : live.city?.name, state: live.state ?? (typeof live.city === "object" ? live.city.state?.name : undefined) }, source: "api" };
   } catch {
     const serviceable = MYSURU_PINCODES.includes(pincode as (typeof MYSURU_PINCODES)[number]);
-    return { data: { serviceable, city: serviceable ? "Mysuru" : undefined, state: serviceable ? "Karnataka" : undefined }, source: "seed", notice: "Serviceability is using the labelled Mysuru review coverage while the live API is unavailable." };
+    return { data: { serviceable, city: serviceable ? "Mysuru" : undefined, state: serviceable ? "Karnataka" : undefined }, source: "seed", notice: "Serviceability is using the labelled Mysuru preview coverage while the live API is unavailable." };
   }
 }
 

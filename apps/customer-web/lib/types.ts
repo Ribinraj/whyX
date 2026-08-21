@@ -29,6 +29,14 @@ export interface ServiceFaq {
   answer: string;
 }
 
+export interface ServiceReviewPreview {
+  id: string;
+  rating: number;
+  comment: string;
+  customerName: string;
+  createdAt: string;
+}
+
 export interface ServiceCustomField {
   id: string;
   fieldKey: string;
@@ -52,6 +60,7 @@ export interface Service {
   originalPricePaise?: number;
   rating: number;
   reviewCount: number;
+  reviews?: ServiceReviewPreview[];
   durationMinutes?: number;
   featured: boolean;
   warranty: string;

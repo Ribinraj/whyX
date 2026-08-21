@@ -65,6 +65,14 @@ export class ApiExceptionFilter implements ExceptionFilter {
           details: {},
         };
       }
+      if (exception.code === 'P2022') {
+        return {
+          status: HttpStatus.SERVICE_UNAVAILABLE,
+          code: 'DATABASE_SCHEMA_OUT_OF_DATE',
+          message: 'The database schema is out of date. Run the latest migrations and retry.',
+          details: { column: exception.meta?.column ?? null },
+        };
+      }
     }
 
     if (exception instanceof HttpException) {

@@ -160,6 +160,45 @@ describe('AdminOperationsDetailService', () => {
     expect(auditCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'ADMIN_BOOKING_CANCELLED' }) });
   });
 
+  it('approves a customer review for public catalogue display and audits the moderator', async () => {
+    const reviewUpdate = jest.fn().mockReturnValue({ kind: 'review-update' });
+    const auditCreate = jest.fn().mockReturnValue({ kind: 'audit-create' });
+    const prisma = {
+      serviceRequest: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'booking-1',
+          review: { id: 'review-1', approved: false },
+        }),
+      },
+      review: { update: reviewUpdate },
+      auditLog: { create: auditCreate },
+      $transaction: jest.fn().mockResolvedValue([]),
+    } as unknown as PrismaService;
+    const service = new AdminOperationsDetailService(prisma, {} as BookingsService);
+    jest.spyOn(service, 'booking').mockResolvedValue({ id: 'booking-1', review: { approved: true } } as never);
+
+    await expect(service.approveReview(manager, 'WHYX-SR-1')).resolves.toMatchObject({
+      id: 'booking-1',
+      review: { approved: true },
+    });
+
+    expect(reviewUpdate).toHaveBeenCalledWith({
+      where: { id: 'review-1' },
+      data: expect.objectContaining({
+        approved: true,
+        approvedByUserId: manager.subject,
+      }),
+    });
+    expect(auditCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'ADMIN_REVIEW_APPROVED',
+        entityType: 'Review',
+        entityId: 'review-1',
+      }),
+    });
+    expect(service.booking).toHaveBeenCalledWith(manager, 'booking-1');
+  });
+
   it('keeps accounts users read-only for booking notes and cancellation', async () => {
     const service = new AdminOperationsDetailService({} as PrismaService, {} as BookingsService);
     await expect(service.addInternalNote(accounts, 'booking-1', 'Not allowed')).rejects.toBeInstanceOf(ForbiddenException);

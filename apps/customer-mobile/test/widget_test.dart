@@ -6,8 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:whyx_customer/core/storage/session_storage.dart';
+import 'package:whyx_customer/data/auth/customer_session.dart';
+import 'package:whyx_customer/data/network/whyx_api.dart';
 import 'package:whyx_customer/main.dart';
-import 'package:whyx_customer/whyx_api.dart';
+
+import 'dio_mock.dart';
 
 CustomerSession testSession() => CustomerSession(
   storage: MemorySessionStorage(),
@@ -69,6 +73,53 @@ void main() {
     expect(find.text('Show services here'), findsOneWidget);
   });
 
+  testWidgets('home search types and deletes service examples in the hint', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeScreen(session: testSession(), preferences: preferences),
+        ),
+      ),
+    );
+
+    expect(find.text("Search for 'Kitchen cleaning'"), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1520));
+
+    expect(find.text("Search for 'Kitchen cleanin'"), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 2800));
+
+    expect(find.text("Search for 'Electrical services'"), findsOneWidget);
+  });
+
+  testWidgets('home promo alternates offer text and artwork', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeScreen(session: testSession(), preferences: preferences),
+        ),
+      ),
+    );
+
+    expect(find.text('Kitchen deep cleaning'), findsOneWidget);
+    expect(find.text('Flat 20% off'), findsOneWidget);
+    expect(find.text('home care'), findsNothing);
+    expect(find.text('handled'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 6200));
+    await tester.pump(const Duration(milliseconds: 1100));
+
+    expect(find.text('Electrical services'), findsOneWidget);
+    expect(find.text('Visit from Rs199'), findsOneWidget);
+  });
+
   testWidgets('manual location rejects a blank pincode', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -113,14 +164,14 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: LocationPickerSheet(
-            api: WhyxApi(session: session, client: client),
+            api: WhyxApi(session: session, dio: dioForMockClient(client)),
           ),
         ),
       ),
@@ -164,7 +215,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Explore preview'), findsOneWidget);
+    expect(find.text('Stop leaks before they spread'), findsOneWidget);
     await tester.tap(find.text('Plumbing'));
     await tester.pumpAndSettle();
     expect(find.byType(ServiceDetailScreen), findsOneWidget);
@@ -202,7 +253,7 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
 
@@ -222,7 +273,7 @@ void main() {
             pincode: '570017',
           ),
           session: session,
-          api: WhyxApi(session: session, client: client),
+          api: WhyxApi(session: session, dio: dioForMockClient(client)),
         ),
       ),
     );
@@ -272,10 +323,10 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
-    final api = WhyxApi(session: session, client: client);
+    final api = WhyxApi(session: session, dio: dioForMockClient(client));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -397,7 +448,7 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
 
@@ -417,7 +468,7 @@ void main() {
             pincode: '570017',
           ),
           session: session,
-          api: WhyxApi(session: session, client: client),
+          api: WhyxApi(session: session, dio: dioForMockClient(client)),
         ),
       ),
     );
@@ -518,7 +569,7 @@ void main() {
       });
       final session = CustomerSession(
         storage: MemorySessionStorage(),
-        client: client,
+        dio: dioForMockClient(client),
         baseUrl: 'https://api.example.test/api/v1',
       );
 
@@ -538,7 +589,7 @@ void main() {
               pincode: '570017',
             ),
             session: session,
-            api: WhyxApi(session: session, client: client),
+            api: WhyxApi(session: session, dio: dioForMockClient(client)),
           ),
         ),
       );
@@ -641,7 +692,7 @@ void main() {
       });
       final session = CustomerSession(
         storage: MemorySessionStorage(),
-        client: client,
+        dio: dioForMockClient(client),
         baseUrl: 'https://api.example.test/api/v1',
       );
       await session.establishFromVerification({
@@ -652,7 +703,7 @@ void main() {
           'expiresInSeconds': 900,
         },
       });
-      final api = WhyxApi(session: session, client: client);
+      final api = WhyxApi(session: session, dio: dioForMockClient(client));
 
       await tester.pumpWidget(
         MaterialApp(
@@ -773,7 +824,7 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
     await session.establishFromVerification({
@@ -789,10 +840,18 @@ void main() {
       MaterialApp(
         home: LiveBookingsScreen(
           session: session,
-          api: WhyxApi(session: session, client: client),
+          api: WhyxApi(session: session, dio: dioForMockClient(client)),
         ),
       ),
     );
+    await tester.pump();
+    await tester.idle();
+    await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 1));
+      while (bookingCalls == 0 && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+    });
     await tester.pump();
     expect(bookingCalls, 1);
 
@@ -839,7 +898,7 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
     await session.establishFromVerification({
@@ -855,7 +914,7 @@ void main() {
       MaterialApp(
         home: LiveQuotesScreen(
           session: session,
-          api: WhyxApi(session: session, client: client),
+          api: WhyxApi(session: session, dio: dioForMockClient(client)),
         ),
       ),
     );
@@ -944,7 +1003,7 @@ void main() {
     });
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
     await session.establishFromVerification({
@@ -955,7 +1014,7 @@ void main() {
         'expiresInSeconds': 900,
       },
     });
-    final api = WhyxApi(session: session, client: client);
+    final api = WhyxApi(session: session, dio: dioForMockClient(client));
     const location = ResolvedLocation(
       label: 'Vijayanagar, Mysuru',
       city: 'Mysuru',
@@ -1062,7 +1121,7 @@ void main() {
     );
     final session = CustomerSession(
       storage: MemorySessionStorage(),
-      client: client,
+      dio: dioForMockClient(client),
       baseUrl: 'https://api.example.test/api/v1',
     );
 
@@ -1082,7 +1141,7 @@ void main() {
             pincode: '570017',
           ),
           session: session,
-          api: WhyxApi(session: session, client: client),
+          api: WhyxApi(session: session, dio: dioForMockClient(client)),
         ),
       ),
     );

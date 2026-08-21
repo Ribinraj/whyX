@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clock3, IndianRupee, MessageSquareText, Star } from "lucide-react";
+import { ArrowUpRight, IndianRupee, MessageSquareText, Star } from "lucide-react";
 import Link from "next/link";
 import { ServiceImage } from "@/components/ui/service-image";
 import { buttonClassName } from "@/components/ui/button";
@@ -17,7 +17,6 @@ export function ServiceCard({ service, compact = false }: { service: Service; co
       <div className="flex flex-1 flex-col p-5 pl-7">
         <div className="flex items-center gap-3 text-xs font-semibold text-[#5E6A80]">
           {service.reviewCount > 0 ? <><span className="inline-flex items-center gap-1 text-ink"><Star aria-hidden="true" className="h-3.5 w-3.5 fill-signal text-signal" />{service.rating}</span><span>{service.reviewCount} reviews</span></> : null}
-          {service.durationMinutes ? <span className="inline-flex items-center gap-1"><Clock3 aria-hidden="true" className="h-3.5 w-3.5" />{Math.round(service.durationMinutes / 60 * 10) / 10} hr</span> : null}
         </div>
         <h3 className="display-title mt-3 text-xl">{service.name}</h3>
         <p className="mt-2 line-clamp-2 text-sm leading-6 text-[#536078]">{service.shortDescription}</p>

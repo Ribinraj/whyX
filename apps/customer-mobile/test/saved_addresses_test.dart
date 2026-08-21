@@ -4,8 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:whyx_customer/saved_addresses.dart';
-import 'package:whyx_customer/whyx_api.dart';
+import 'package:whyx_customer/domain/entities/saved_address.dart';
+import 'package:whyx_customer/presentation/addresses/screens/saved_addresses_screen.dart';
+import 'package:whyx_customer/core/error/api_failure.dart';
+import 'package:whyx_customer/core/storage/session_storage.dart';
+import 'package:whyx_customer/data/auth/customer_session.dart';
+import 'package:whyx_customer/data/network/whyx_api.dart';
+
+import 'dio_mock.dart';
 
 Map<String, Object?> addressJson({
   required String id,
@@ -130,7 +136,7 @@ class AddressBackend {
 Future<CustomerSession> signedInSession(http.Client client) async {
   final session = CustomerSession(
     storage: MemorySessionStorage(),
-    client: client,
+    dio: dioForMockClient(client),
     baseUrl: 'https://api.example.test/api/v1',
   );
   await session.establishFromVerification({
@@ -154,7 +160,7 @@ Future<void> pumpScreen(
     MaterialApp(
       home: SavedAddressesScreen(
         session: session,
-        api: WhyxApi(session: session, client: backend.client),
+        api: WhyxApi(session: session, dio: dioForMockClient(backend.client)),
         onSelect: onSelect,
       ),
     ),

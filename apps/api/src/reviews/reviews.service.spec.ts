@@ -49,6 +49,7 @@ describe('ReviewsService', () => {
         customerId: customer.subject,
         overallRating: 5,
         professionalismRating: 4,
+        approved: false,
       }),
     });
   });

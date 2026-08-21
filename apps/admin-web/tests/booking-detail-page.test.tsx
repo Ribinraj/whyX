@@ -6,6 +6,7 @@ const apiMocks = vi.hoisted(() => ({
   getBookingOperationsDetail: vi.fn(),
   addBookingInternalNote: vi.fn(),
   cancelAdminBooking: vi.fn(),
+  approveBookingReview: vi.fn(),
   fetchPrivateOperationsMedia: vi.fn(),
   getAssignableEmployees: vi.fn(),
   assignBookingEmployee: vi.fn(),
@@ -67,6 +68,7 @@ describe("booking operations workspace", () => {
     apiMocks.getBookingOperationsDetail.mockReset().mockResolvedValue(booking);
     apiMocks.addBookingInternalNote.mockReset().mockResolvedValue({ id: "note-1" });
     apiMocks.cancelAdminBooking.mockReset().mockResolvedValue({ ...booking, status: "CANCELLED", capabilities: { ...booking.capabilities, canCancel: false } });
+    apiMocks.approveBookingReview.mockReset().mockResolvedValue(booking);
     apiMocks.fetchPrivateOperationsMedia.mockReset().mockResolvedValue(new Blob(["proof"], { type: "image/jpeg" }));
     apiMocks.getAssignableEmployees.mockReset().mockResolvedValue([{
       id: "employee-1",
@@ -116,5 +118,41 @@ describe("booking operations workspace", () => {
       "live-admin-token",
     ));
     expect(await screen.findByText("Professional assigned to this booking.")).toBeVisible();
+  });
+
+  it("approves a pending customer review for public display", async () => {
+    const pendingReviewBooking = {
+      ...booking,
+      review: {
+        id: "review-1",
+        overallRating: 5,
+        professionalismRating: 5,
+        qualityRating: 4,
+        punctualityRating: 5,
+        reviewText: "Careful work and good cleanup.",
+        approved: false,
+        approvedAt: null,
+        approvedByUserId: null,
+        createdAt: "2026-08-14T10:00:00.000Z",
+      },
+    };
+    apiMocks.getBookingOperationsDetail.mockResolvedValueOnce(pendingReviewBooking);
+    apiMocks.approveBookingReview.mockResolvedValueOnce({
+      ...pendingReviewBooking,
+      review: {
+        ...pendingReviewBooking.review,
+        approved: true,
+        approvedAt: "2026-08-14T10:30:00.000Z",
+      },
+    });
+
+    render(<BookingDetailPage bookingId="booking-1" />);
+    expect(await screen.findByRole("heading", { name: "Review moderation" })).toBeVisible();
+    expect(screen.getByText("Pending")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Approve public review" }));
+
+    await waitFor(() => expect(apiMocks.approveBookingReview).toHaveBeenCalledWith("booking-1", "live-admin-token"));
+    expect(await screen.findByText("Customer review approved for public service rating.")).toBeVisible();
+    expect(screen.getByText("Approved")).toBeVisible();
   });
 });

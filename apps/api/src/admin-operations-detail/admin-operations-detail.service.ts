@@ -277,6 +277,51 @@ export class AdminOperationsDetailService {
     return this.booking(principal, bookingId);
   }
 
+  async approveReview(principal: AuthPrincipal, idOrReference: string) {
+    this.assertRoles(principal, bookingManageRoles);
+    const booking = await this.prisma.serviceRequest.findFirst({
+      where: { OR: [{ id: idOrReference }, { reference: idOrReference }] },
+      select: {
+        id: true,
+        review: { select: { id: true, approved: true } },
+      },
+    });
+    if (!booking) {
+      throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Booking not found.' });
+    }
+    if (!booking.review) {
+      throw new NotFoundException({
+        code: 'REVIEW_NOT_FOUND',
+        message: 'This booking does not have a customer review yet.',
+      });
+    }
+    if (!booking.review.approved) {
+      await this.prisma.$transaction([
+        this.prisma.review.update({
+          where: { id: booking.review.id },
+          data: {
+            approved: true,
+            approvedAt: new Date(),
+            approvedByUserId: principal.subject,
+            rejectedAt: null,
+            rejectedByUserId: null,
+          },
+        }),
+        this.prisma.auditLog.create({
+          data: {
+            userId: principal.subject,
+            action: 'ADMIN_REVIEW_APPROVED',
+            entityType: 'Review',
+            entityId: booking.review.id,
+            previousValue: { approved: false },
+            newValue: { approved: true, bookingId: booking.id },
+          },
+        }),
+      ]);
+    }
+    return this.booking(principal, booking.id);
+  }
+
   async customer(principal: AuthPrincipal, customerId: string) {
     this.assertRoles(principal, bookingReadRoles);
     const customer = await this.prisma.customer.findUnique({

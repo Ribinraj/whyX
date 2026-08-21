@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:whyx_employee/employee_api.dart';
+import 'package:whyx_employee/core/error/api_failure.dart';
+import 'package:whyx_employee/data/auth/employee_auth_session.dart';
 import 'package:whyx_employee/main.dart';
 
 class RejectingStatusSession extends EmployeeAuthSession {

@@ -76,6 +76,54 @@ export class CreateEmployeeDto {
 
 export class UpdateEmployeeDto extends PartialType(CreateEmployeeDto) {}
 
+export class RegisterEmployeeDto {
+  @ApiProperty()
+  @IsString()
+  @MaxLength(120)
+  name!: string;
+
+  @ApiProperty()
+  @Matches(/^[6-9]\d{9}$/)
+  mobile!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  cityId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  pincodeId?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  serviceIds?: string[];
+}
+
+export class EmployeeRegistrationDecisionDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+}
+
+export class EmployeeRegistrationApprovalDto extends EmployeeRegistrationDecisionDto {
+  @ApiProperty()
+  @IsString()
+  @MaxLength(40)
+  employeeCode!: string;
+}
+
 export class AssignEmployeeDto {
   @ApiProperty()
   @IsString()
@@ -156,6 +204,8 @@ export class EmployeeSearchDto {
   @IsIn(['asc', 'desc'])
   sortDirection: 'asc' | 'desc' = 'asc';
 }
+
+export class EmployeeRegistrationSearchDto extends EmployeeSearchDto {}
 
 export class AddPhotoDto {
   @ApiProperty({ enum: PhotoType })

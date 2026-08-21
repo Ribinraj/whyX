@@ -2,6 +2,17 @@
 
 Flutter customer experience for location-aware service discovery, customer OTP authentication, native fixed-service checkout, and native custom-quote requests.
 
+## Architecture
+
+The app is organized by clean architecture boundaries:
+
+- `lib/core`: API configuration, Dio setup, envelope/error parsing, secure session storage, and shared theme tokens.
+- `lib/domain`: customer entities, repository contracts, and use cases.
+- `lib/data`: Dio-backed API/session implementations and repository adapters.
+- `lib/presentation`: app composition, screens, widgets, and Bloc state management.
+
+Runtime API traffic goes through Dio. The root `lib/main.dart` only performs Flutter/bootstrap wiring and exports the app entry library; models, repositories, screens, tokens, and Blocs live in their feature/layer folders.
+
 ## Implemented flows
 
 - Animated branded splash and three skippable onboarding pages.
@@ -35,13 +46,12 @@ The API base URL is a compile-time Dart define:
 
 ```bash
 flutter run \
-  --dart-define=API_BASE_URL=http://10.0.2.2:4199/api/v1
+  --dart-define=API_BASE_URL=http://10.0.2.2:4000/api/v1
 ```
 
 `API_BASE_URL` is preferred; the legacy `API_URL` define remains supported.
 When neither is provided, Android emulator builds retain the existing
-`http://10.0.2.2:4000/api/v1` development default. Use an unoccupied local
-port for the WhyX API rather than relying on that default.
+`http://10.0.2.2:4000/api/v1` development default.
 
 Use HTTPS production URLs for release builds. Android cleartext traffic is enabled only in the debug/profile manifests for local emulator development.
 
@@ -52,7 +62,7 @@ serviceability still use the WhyX API, so no browser Maps key is exposed.
 
 ```bash
 flutter build web --release \
-  --dart-define=API_BASE_URL=http://127.0.0.1:4199/api/v1
+  --dart-define=API_BASE_URL=http://127.0.0.1:4000/api/v1
 python3 -m http.server 3002 --bind 127.0.0.1 --directory build/web
 ```
 
@@ -64,6 +74,8 @@ flutter analyze
 flutter test
 flutter build apk --debug
 ```
+
+Current clean-architecture verification: `flutter analyze` and `flutter test` pass with 38 tests.
 
 The APK is emitted at `build/app/outputs/flutter-apk/app-debug.apk`.
 

@@ -45,6 +45,7 @@ export class ReviewsService {
           qualityRating: dto.qualityRating,
           punctualityRating: dto.punctualityRating,
           reviewText: dto.reviewText,
+          approved: false,
         },
       });
     } catch (error) {

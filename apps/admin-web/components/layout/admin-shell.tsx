@@ -22,6 +22,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  Star,
   Users,
   X,
   type LucideIcon,
@@ -44,6 +45,7 @@ const navigation: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { label: "Overview", href: "/dashboard", icon: LayoutDashboard, permission: "dashboard.view" },
       { label: "Bookings", href: "/bookings", icon: ClipboardList, permission: "bookings.read" },
+      { label: "Reviews", href: "/reviews", icon: Star, permission: "bookings.read" },
       { label: "Quote requests", href: "/quotes", icon: MessageSquareText, permission: "quotes.read" },
     ],
   },
@@ -76,6 +78,7 @@ const navigation: Array<{ label: string; items: NavItem[] }> = [
 const pageLabels: Record<string, string> = {
   dashboard: "Operations overview",
   bookings: "Service bookings",
+  reviews: "Review moderation",
   quotes: "Quote requests",
   catalogue: "Service catalogue",
   serviceability: "Pincode serviceability",

@@ -34,6 +34,12 @@ enum EmploymentType {
   THIRD_PARTY
 }
 
+enum EmployeeApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum PricingType {
   FIXED
   CUSTOM_QUOTE
@@ -231,6 +237,8 @@ model SystemUser {
   roles       SystemUserRole[]
   employee    Employee?
   auditLogs   AuditLog[]       @relation("AuditUser")
+  approvedReviews Review[]      @relation("ReviewApprovedBy")
+  rejectedReviews Review[]      @relation("ReviewRejectedBy")
   createdAt   DateTime         @default(now()) @map("created_at")
   updatedAt   DateTime         @updatedAt @map("updated_at")
   deletedAt   DateTime?        @map("deleted_at")
@@ -800,9 +808,20 @@ model Review {
   qualityRating         Int?           @map("quality_rating")
   punctualityRating     Int?           @map("punctuality_rating")
   reviewText            String?        @map("review_text") @db.VarChar(2000)
+  approved              Boolean        @default(false)
+  approvedAt            DateTime?      @map("approved_at")
+  approvedByUserId      String?        @map("approved_by_user_id") @db.VarChar(30)
+  approvedBy            SystemUser?    @relation("ReviewApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  rejectedAt            DateTime?      @map("rejected_at")
+  rejectedByUserId      String?        @map("rejected_by_user_id") @db.VarChar(30)
+  rejectedBy            SystemUser?    @relation("ReviewRejectedBy", fields: [rejectedByUserId], references: [id], onDelete: SetNull)
+  moderationNote        String?        @map("moderation_note") @db.VarChar(1000)
   createdAt             DateTime       @default(now()) @map("created_at")
 
   @@index([customerId, createdAt])
+  @@index([approved, createdAt])
+  @@index([approvedByUserId])
+  @@index([rejectedByUserId])
   @@map("reviews")
 }
 
@@ -878,6 +897,13 @@ model Employee {
   serviceRadiusKm Int?                       @map("service_radius_km")
   available       Boolean                    @default(true)
   active          Boolean                    @default(true)
+  approvalStatus  EmployeeApprovalStatus     @default(APPROVED) @map("approval_status")
+  approvalRequestedAt DateTime?              @map("approval_requested_at")
+  approvedAt      DateTime?                  @map("approved_at")
+  approvedByUserId String?                   @map("approved_by_user_id") @db.VarChar(30)
+  rejectedAt      DateTime?                  @map("rejected_at")
+  rejectedByUserId String?                   @map("rejected_by_user_id") @db.VarChar(30)
+  approvalNote    String?                    @map("approval_note") @db.VarChar(1000)
   notes           String?                    @db.Text
   payoutRule      Json?                      @map("payout_rule")
   skills          EmployeeSkill[]
@@ -890,6 +916,7 @@ model Employee {
   @@index([cityId, active, available])
   @@index([pincodeId, active, available])
   @@index([employmentType, active])
+  @@index([approvalStatus, createdAt])
   @@map("employees")
 }
 

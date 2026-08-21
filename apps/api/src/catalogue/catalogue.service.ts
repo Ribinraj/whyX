@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PricingType, Prisma } from '../../generated/prisma';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { PricingType, Prisma, ServiceRequestStatus } from '../../generated/prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogueQueryDto } from './catalogue.dto';
 
@@ -13,6 +13,20 @@ export const catalogueInclude = {
     include: { options: { where: { active: true }, orderBy: { sortOrder: 'asc' as const } } },
   },
 } satisfies Prisma.ServiceInclude;
+
+type CatalogueServiceRecord = Prisma.ServiceGetPayload<{ include: typeof catalogueInclude }>;
+type PublicReviewPreview = {
+  id: string;
+  rating: number;
+  comment: string;
+  customerName: string;
+  createdAt: Date;
+};
+type RatingSummary = {
+  averageRating: number | null;
+  reviewCount: number;
+  comments: PublicReviewPreview[];
+};
 
 @Injectable()
 export class CatalogueService {
@@ -112,7 +126,7 @@ export class CatalogueService {
       }),
     ]);
     return {
-      data: services,
+      data: await this.withRatingSummaries(services),
       meta: {
         page: query.page,
         pageSize: query.pageSize,
@@ -138,7 +152,8 @@ export class CatalogueService {
       include: catalogueInclude,
     });
     if (!service) throw this.unavailable(pincode);
-    return service;
+    const [rated] = await this.withRatingSummaries([service]);
+    return rated;
   }
 
   async requireService(serviceId: string, pincode: string, expectedPricing?: PricingType) {
@@ -175,4 +190,84 @@ export class CatalogueService {
       details: { pincode },
     });
   }
+
+  private async withRatingSummaries<T extends CatalogueServiceRecord>(
+    services: T[],
+  ): Promise<Array<T & { ratingSummary: RatingSummary }>> {
+    const serviceIds = services.map((service) => service.id);
+    if (!serviceIds.length) return [];
+    const summaries = await this.ratingSummaries(serviceIds);
+    return services.map((service) => ({
+      ...service,
+      ratingSummary: summaries.get(service.id) ?? emptyRatingSummary(),
+    }));
+  }
+
+  private async ratingSummaries(serviceIds: string[]): Promise<Map<string, RatingSummary>> {
+    const uniqueServiceIds = [...new Set(serviceIds)];
+    const rows = await this.prisma.review.findMany({
+      where: {
+        approved: true,
+        serviceRequest: {
+          status: ServiceRequestStatus.COMPLETED,
+          items: { some: { catalogueServiceId: { in: uniqueServiceIds } } },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        overallRating: true,
+        reviewText: true,
+        createdAt: true,
+        customer: { select: { name: true } },
+        serviceRequest: {
+          select: {
+            items: {
+              where: { catalogueServiceId: { in: uniqueServiceIds } },
+              select: { catalogueServiceId: true },
+            },
+          },
+        },
+      },
+    });
+    const buckets = new Map<string, { total: number; count: number; comments: PublicReviewPreview[] }>();
+    for (const serviceId of uniqueServiceIds) {
+      buckets.set(serviceId, { total: 0, count: 0, comments: [] });
+    }
+    for (const row of rows) {
+      const relatedServiceIds = [
+        ...new Set(row.serviceRequest.items.flatMap((item) => item.catalogueServiceId ? [item.catalogueServiceId] : [])),
+      ];
+      for (const serviceId of relatedServiceIds) {
+        const bucket = buckets.get(serviceId);
+        if (!bucket) continue;
+        bucket.total += row.overallRating;
+        bucket.count += 1;
+        const comment = row.reviewText?.trim();
+        if (comment && bucket.comments.length < 6) {
+          bucket.comments.push({
+            id: row.id,
+            rating: row.overallRating,
+            comment,
+            customerName: row.customer.name || 'WhyX customer',
+            createdAt: row.createdAt,
+          });
+        }
+      }
+    }
+    return new Map(
+      [...buckets.entries()].map(([serviceId, bucket]) => [
+        serviceId,
+        {
+          averageRating: bucket.count ? Math.round((bucket.total / bucket.count) * 10) / 10 : null,
+          reviewCount: bucket.count,
+          comments: bucket.comments,
+        },
+      ]),
+    );
+  }
+}
+
+function emptyRatingSummary(): RatingSummary {
+  return { averageRating: null, reviewCount: 0, comments: [] };
 }

@@ -9,6 +9,9 @@ import { WorkforceService } from '../workforce/workforce.service';
 import {
   AssignEmployeeDto,
   CreateEmployeeDto,
+  EmployeeRegistrationApprovalDto,
+  EmployeeRegistrationDecisionDto,
+  EmployeeRegistrationSearchDto,
   EmployeeSearchDto,
   UpdateEmployeeDto,
 } from '../workforce/workforce.dto';
@@ -56,6 +59,35 @@ export class OperationsAdminController {
   @Permissions('workforce.write')
   createEmployee(@Body() dto: CreateEmployeeDto) {
     return this.workforce.createEmployee(dto);
+  }
+
+  @Get('employees/registrations')
+  @Roles(SystemRole.SUPER_ADMIN, SystemRole.ADMIN, SystemRole.MANAGER)
+  @Permissions('workforce.read')
+  employeeRegistrations(@Query() query: EmployeeRegistrationSearchDto) {
+    return this.workforce.listRegistrations(query);
+  }
+
+  @Post('employees/registrations/:id/approval')
+  @Roles(SystemRole.SUPER_ADMIN, SystemRole.ADMIN, SystemRole.MANAGER)
+  @Permissions('workforce.write')
+  approveEmployeeRegistration(
+    @CurrentUser() principal: AuthPrincipal,
+    @Param('id') id: string,
+    @Body() dto: EmployeeRegistrationApprovalDto,
+  ) {
+    return this.workforce.approveRegistration(principal, id, dto);
+  }
+
+  @Post('employees/registrations/:id/rejection')
+  @Roles(SystemRole.SUPER_ADMIN, SystemRole.ADMIN, SystemRole.MANAGER)
+  @Permissions('workforce.write')
+  rejectEmployeeRegistration(
+    @CurrentUser() principal: AuthPrincipal,
+    @Param('id') id: string,
+    @Body() dto: EmployeeRegistrationDecisionDto,
+  ) {
+    return this.workforce.rejectRegistration(principal, id, dto);
   }
 
   @Get('employees/:id')

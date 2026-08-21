@@ -2,14 +2,28 @@ import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ServiceRequestStatus } from '../../generated/prisma';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Public } from '../common/decorators/public.decorator';
 import { AuthPrincipal } from '../common/types/auth-principal';
 import { BookingsService } from '../bookings/bookings.service';
 import {
   AddPhotoDto,
   AdditionalWorkDecisionDto,
   CreateAdditionalWorkDto,
+  RegisterEmployeeDto,
 } from './workforce.dto';
 import { WorkforceService } from './workforce.service';
+
+@ApiTags('Employee registrations')
+@Controller('employees/registrations')
+export class EmployeeRegistrationController {
+  constructor(private readonly workforce: WorkforceService) {}
+
+  @Public()
+  @Post()
+  register(@Body() dto: RegisterEmployeeDto) {
+    return this.workforce.registerEmployee(dto);
+  }
+}
 
 @ApiTags('Employee jobs')
 @ApiBearerAuth()
